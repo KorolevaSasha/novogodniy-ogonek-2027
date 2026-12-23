@@ -9,7 +9,7 @@ const head=(k,h)=>'<p class="eyebrow">'+esc(k)+'</p><h1>'+esc(h)+'</h1>';
 const teams=['Женщины','Мужчины'],rounds=['Я тебя знаю','На одной волне','Семейная телепатия'];
 let s,dispatch,panel='',signature='',busy=false,settingsTab='',draft=[],draftKey='',noticeTimer,clockId;
 function notice(t){$('#notice').textContent=t;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('#notice').textContent='',5800)}
-const status=t=>{$('#status').textContent=t};
+const status=t=>{$('#status').textContent=!host&&s?.me!=null?s.names[s.me]+' · '+t:t};
 const home=!code&&!demo;
 function welcome(){return '<section class="hero"><div>'+head('Семейный праздничный эфир','Новогодний огонёк')+'<p class="year">2027</p><div class="hero-actions">'+primary('create','Начать игру')+btn('continue','Продолжить игру',read('last')?'':'disabled')+btn('goSettings','Настройки')+'</div><div class="subactions">'+btn('manual','Войти по коду')+btn('demo','Репетиция')+'</div></div></section>'}
 function qr(){const url=joinURL(),q=qrcode(0,'M');q.addData(url);q.make();return '<div class="invite"><img class="qr" src="'+q.createDataURL(6,24)+'" alt="QR-код для входа в комнату"><p>Код комнаты <strong>'+esc(code)+'</strong></p><a href="'+esc(url)+'" target="_blank" rel="noopener">Ссылка для телефона</a></div>'}
@@ -50,7 +50,6 @@ function render(){
  if(panel==='adjust'||panel==='bots'||panel==='ledger'){aux();return}
  app.innerHTML=home?welcome():!s?head('Подключение','Ищем комнату…'):s.screen==='final'?finale():!host?player():s.screen==='lobby'?lobby():s.screen==='menu'?menu():s.screen==='done'?done():question();
  if($('#music'))$('#music').append(musicBoard(s,host,run,render));
- if(!home&&!host&&s?.me!=null)status(s.names[s.me]+' · В комнате');
  const timer=$('[data-deadline]');if(timer){const draw=()=>{const left=Math.max(0,Math.ceil((s.deadline-Date.now())/1000));timer.textContent=left?left+' сек.':'Время вышло';app.querySelectorAll('[data-act=answer],#assoc input,[data-act=submitAssoc]').forEach(x=>x.disabled=!left)};draw();clockId=setInterval(draw,200)}
 }
 function stopIfLeaving(){if(panel||!s||s.game!==2||s.screen!=='game'||s.paused)stopMusic()}

@@ -49,15 +49,18 @@ async function main(){
     await scan.goto(invite);await manual.goto(url);
     await manual.locator('[data-act=manual]').click();await manual.locator('[name=code]').fill(code);await manual.locator('#manual button').click();
     await Promise.all([scan.locator('[data-act=join][data-player="0"]').click(),manual.locator('[data-act=join][data-player="1"]').click()]);
-    await host.getByText('В комнате 2 / 6').waitFor();
+    const guests=[scan,manual,...await Promise.all(Array.from({length:4},async(_,i)=>{
+      const p=await device();await p.goto(invite);await p.locator('[data-act=join][data-player="'+(i+2)+'"]').click();return p;
+    }))];
+    await host.getByText('В комнате 6 / 6').waitFor();
     await host.locator('[data-act=menu]').click();await host.locator('[data-act=start][data-game="0"]').click();
-    await scan.locator('[data-act=answer][data-value="0"]').click();await manual.locator('[data-act=answer][data-value="1"]').click();
-    await host.getByText('Ответили 2 из 6').waitFor();
+    await Promise.all(guests.map((p,i)=>p.locator('[data-act=answer][data-value="'+(i%2)+'"]').click()));
+    await host.getByText('Ответили 6 из 6').waitFor();
     await manual.reload();await manual.locator('[data-act=answer][aria-pressed=true]').waitFor();
-    await host.reload();await host.getByText('Ответили 2 из 6').waitFor();
+    await host.reload();await host.getByText('Ответили 6 из 6').waitFor();
     await host.locator('[data-act=reveal]').click();await scan.locator('.votes').waitFor();await manual.locator('.votes').waitFor();
     assert.equal(await host.locator('.vote').count(),6);
-    console.log('Проверены QR-ссылка, ручной код, два независимых ответа, раскрытие и восстановление ведущей и игрока на '+new URL(url).hostname+' ('+(process.env.OGONEK_TRANSPORT||'автоматически')+').');
+    console.log('Проверены QR-ссылка, ручной код, шесть независимых ответов, раскрытие и восстановление ведущей и игрока на '+new URL(url).hostname+' ('+(process.env.OGONEK_TRANSPORT||'автоматически')+').');
   }finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));}
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});
