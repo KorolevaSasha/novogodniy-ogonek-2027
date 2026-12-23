@@ -3,7 +3,8 @@ const bytes=s=>Uint8Array.from(atob(s.replaceAll('-','+').replaceAll('_','/')),c
 const encode=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
 const algorithm={name:'ECDH',namedCurve:'P-256'};
 export async function roomRelay({room,host,storeKey,invite,onInvite,onPacket,onIdle,onListening}){
-  if(!host&&!/^[\w-]{87}$/.test(invite))return;
+  const validPublic = value => /^[\w-]{87}$/.test(value);
+  if(!host&&invite&&!validPublic(invite))throw Error('Ссылка комнаты неполная. Отсканируйте QR-код снова.');
   const saved=host&&localStorage.getItem(storeKey);
   const pair=saved?JSON.parse(saved):null;
   let priv,pub;
@@ -40,17 +41,36 @@ export async function roomRelay({room,host,storeKey,invite,onInvite,onPacket,onI
     }};
     return ch;
   }
-  const guestChannel=host?null:channel(pub);
-  client.on('connect',()=>client.subscribe(base+incoming+'/'+(host?'+':pub),err=>{if(!err)onListening()}));
+  let guestChannel=host||!invite?null:channel(pub);
+  const discovery=base+'discover', welcome=base+'welcome/';
+  function discover(){if(!host&&!guestChannel&&client.connected)client.publish(discovery,pub);}
+  const topics=[base+incoming+'/'+(host?'+':pub)];
+  if(host)topics.push(discovery);
+  else if(!invite)topics.push(welcome+pub);
+  client.on('connect',()=>client.subscribe(topics,err=>{if(!err){discover();onListening();}}));
   client.on('error',()=>{});
   client.on('message',(topic,payload)=>{
+    if(host&&topic===discovery){
+      const requester=new TextDecoder().decode(payload);
+      if(validPublic(requester))client.publish(welcome+requester,pub);
+      return;
+    }
+    if(!host&&topic===welcome+pub){
+      if(guestChannel)return;
+      const advertised=new TextDecoder().decode(payload);
+      if(validPublic(advertised)){
+        invite=advertised;guestChannel=channel(pub);onInvite(invite);onListening();
+      }
+      return;
+    }
     const guest=topic.slice((base+incoming+'/').length);
     if(!/^[\w-]{87}$/.test(guest)||payload.length>60000)return;
-    if(!host){if(guest===pub)guestChannel.receive(payload);return}
+    if(!host){if(guest===pub)guestChannel?.receive(payload);return}
     if(!guests.has(guest)){if(guests.size>=32)return;guests.set(guest,channel(guest))}
     guests.get(guest).receive(payload);
   });
   if(host)setInterval(()=>{for(const [k,c] of guests)if(Date.now()-c.seen>45000){guests.delete(k);onIdle(c)}},10000);
-  return guestChannel;
+  if(host)return null;
+  return {get open(){return !!guestChannel?.open},send(msg){guestChannel?.send(msg)},discover};
 }
 

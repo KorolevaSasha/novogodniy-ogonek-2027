@@ -1,6 +1,6 @@
 import {catalog,fresh,view} from './engine.js';
 import {read,save,params,code,host,demo,create,joinURL,connect} from './network.js';
-import {musicBoard,musicSettings,stopMusic,exportMusic,importMusic} from './music.js';
+import {musicBoard,musicSettings,stopMusic,exportMusic,importMusic,songs} from './music.js';
 const $=q=>document.querySelector(q),app=$('#app');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const btn=(a,t,attrs='',cls='secondary')=>'<button type="button" class="'+cls+'" data-act="'+a+'" '+attrs+'>'+esc(t)+'</button>';
@@ -47,7 +47,7 @@ function render(){
  stopIfLeaving();clearInterval(clockId);document.body.classList.toggle('phone',!home&&!host);app.className=panel?'settings':home?'home':s?.screen||'';
  if(panel==='settings'){drawSettings();return}
  if(panel==='manual'){app.innerHTML=head('Подключение','Код комнаты')+'<form id="manual"><label>Шесть цифр с телевизора<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autofocus></label><button class="primary">Подключиться</button></form>'+btn('close','Назад');return}
- if(panel==='adjust'||panel==='bots'){aux();return}
+ if(panel==='adjust'||panel==='bots'||panel==='ledger'){aux();return}
  app.innerHTML=home?welcome():!s?head('Подключение','Ищем комнату…'):s.screen==='final'?finale():!host?player():s.screen==='lobby'?lobby():s.screen==='menu'?menu():s.screen==='done'?done():question();
  if($('#music'))$('#music').append(musicBoard(s,host,run,render));
  if(!home&&!host&&s?.me!=null)status(s.names[s.me]+' · В комнате');
@@ -57,11 +57,18 @@ function stopIfLeaving(){if(panel||!s||s.game!==2||s.screen!=='game'||s.paused)s
 function update(next){const sig=JSON.stringify(next);if(s&&next.seq<s.seq)return;s=next;if(signature===sig)return;signature=sig;if(!panel){if(document.activeElement?.matches('#assoc input')&&s.phase==='ask'&&!s.paused&&draftKey===s.token)return;render()}}
 async function run(a,p={}){await dispatch(a,{...p,token:s?.token})}
 function aux(){
+ if(panel==='ledger'){
+  const rows=s.ledger.flatMap(row=>row.points.map((value,i)=>({...row,value,team:row.team??i})));
+  app.innerHTML=head('Пульт ведущей','Корректировка баллов')+(rows.length?'<label>Сыгранное задание<select id="ledgerRow">'+rows.map((r,i)=>'<option value="'+i+'">'+esc(catalog[r.game]+' · '+(r.game===2?songs[r.index].title:'Вопрос '+(r.index+1))+' · '+(r.game===3?teams[r.team]:s.pairs[r.team])+' · '+r.value)+'</option>').join('')+'</select></label><label>Новый балл<input type="number" min="0" id="ledgerValue" required></label>'+primary('saveLedger','Сохранить'):'<p>Пока нет сыгранных заданий.</p>')+btn('goSettings','Настройки');
+  if(rows.length){const picker=$('#ledgerRow');picker.onchange=()=>{$('#ledgerValue').value=rows[picker.value].value};picker.onchange();picker.rowsData=rows}
+  return
+ }
  if(panel==='adjust'){app.innerHTML=head('Результаты вопроса','Исправить баллы')+s.points.map((v,i)=>'<label>'+esc((s.game===3?teams:s.pairs)[i])+'<input type="number" min="0" max="'+(s.game===1&&s.question.round===2?3:1)+'" value="'+v+'" data-team="'+i+'"></label>').join('')+primary('savePoints','Сохранить')+btn('close','Назад');return}
  app.innerHTML=head('Репетиция','Ответы игроков')+['random','unanimous','tie'].map((m,i)=>btn('fill',['Случайные ответы','Единогласно','Ничья'][i],'data-mode="'+m+'"')).join('')+'<label>Игрок<select id="bot">'+s.names.map((n,i)=>'<option value="'+i+'">'+esc(n)+'</option>').join('')+'</select></label>'+(s.question.options.length?'<label>Ответ<select id="botValue">'+s.question.options.map((v,i)=>'<option value="'+i+'">'+esc(v)+'</option>').join('')+'</select></label>':'<label>Три ассоциации через запятую<input id="botWords"></label>')+primary('botAnswer','Отправить ответ')+btn('close','Назад');
 }
 function settings(){return s||view(fresh(read('preferences',{})),'host')}
 function drawSettings(){const r=settings();app.innerHTML=head('Пульт ведущей','Настройки')+'<div class="toolbar">'+btn('generalTab','Участники')+btn('musicTab','Музыка')+btn('close','Вернуться')+'</div><div id="config"></div>';
+ app.insertAdjacentHTML('beforeend','<div class="toolbar">'+(s?btn('ledger','Корректировка баллов'):'')+'<a href="./credits.html" target="_blank" rel="noopener">Изображения и источники</a></div>');
  if(settingsTab==='music'){$('#config').append(musicSettings(()=>{}));return}
  $('#config').innerHTML='<div class="grid">'+r.pairs.map((n,i)=>'<div class="panel">'+[i*2,i*2+1].map(j=>'<label>Игрок '+(j+1)+'<input data-name="'+j+'" value="'+esc(r.names[j])+'" maxlength="40"></label>'+(s?.occupied[j]?btn('release','Освободить профиль','data-player="'+j+'"'):'')).join('')+'<label>Название пары<input data-pair="'+i+'" maxlength="60" placeholder="'+esc(n)+'" value="'+esc(r.pairOverrides[i])+'"></label></div>').join('')+'</div><div class="toolbar">'+teams.map((n,t)=>'<label>Капитан · '+n+'<select data-cap="'+t+'">'+r.names.map((v,i)=>i%2===t?'<option value="'+i+'" '+(r.captains[t]===i?'selected':'')+'>'+esc(v)+'</option>':'').join('')+'</select></label>').join('')+primary('saveSettings','Сохранить')+'</div><div class="toolbar">'+btn('export','Экспорт настроек')+btn('import','Импорт настроек')+'<input type="file" id="importfile" accept=".json" hidden>'+btn('demo','Репетиция')+btn('create','Новая комната')+'</div>'+(s?'<details><summary>Сброс результатов</summary>'+catalog.map((n,i)=>btn('resetGame',n,'data-game="'+i+'"')).join('')+btn('resetAll','Сбросить всю игру')+'</details>':'');
 }
@@ -79,6 +86,8 @@ app.addEventListener('click',async e=>{
  if(a==='close'){panel='';render();return}
  if(a==='musicTab'||a==='generalTab'){stopMusic();settingsTab=a==='musicTab'?'music':'';render();return}
  if(a==='saveSettings'){await setPref(pref());panel='';render();notice('Настройки сохранены');return}
+ if(a==='ledger'){panel='ledger';render();return}
+ if(a==='saveLedger'){const picker=$('#ledgerRow'),input=$('#ledgerValue');if(!input.reportValidity())return;await run('editScore',{...picker.rowsData[picker.value],value:+input.value});render();notice('Баллы сохранены');return}
  if(a==='export'){const blob=new Blob([JSON.stringify({format:1,settings:pref(),music:exportMusic()},null,2)],{type:'application/json'});const x=document.createElement('a');x.href=URL.createObjectURL(blob);x.download='ogonёk-2027.json';x.click();setTimeout(()=>URL.revokeObjectURL(x.href),1000);return}
  if(a==='import'){$('#importfile').click();return}
  if(['finish','resetGame','resetAll','resetQuestion','release'].includes(a)&&!confirm(({finish:'Завершить конкурс сейчас?',resetGame:'Сбросить все ответы и баллы этого конкурса?',resetAll:'Сбросить весь вечер?',resetQuestion:'Очистить ответы и баллы этого вопроса?',release:'Освободить выбранный профиль?'})[a]))return;

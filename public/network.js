@@ -28,15 +28,15 @@ export function connect(update,status,notice){
   const msgSeq=()=>{const n=read('seq:'+code,0)+1;save('seq:'+code,n);return n};
   const saveStore=()=>save(demo?'demo':'room:'+code,store);
   const localBody=()=>({code,id,...host&&{key}});
-  const report=()=>{if(host)accept(snapshot(store,'',true));for(const [ch,c] of clients){if(Date.now()-c.time>22000){clients.delete(ch);continue}if(ch.open)ch.send({type:'state',s:snapshot(store,c.id),ack:store.last[c.id]||0})}};
+  const report=()=>{if(host)accept({...snapshot(store,'',true),invite});for(const [ch,c] of clients){if(Date.now()-c.time>22000){clients.delete(ch);continue}if(ch.open)ch.send({type:'state',s:snapshot(store,c.id),ack:store.last[c.id]||0})}};
   function acceptGuest(ch,m){
-    if(!m||typeof m.id!=='string')return;
+    if(!m||typeof m.id!=='string'||clients.has(ch)&&clients.get(ch).id!==m.id)return;
     try{participant(store,m.id,m.msg||{type:'ping'});clients.set(ch,{id:m.id,time:Date.now()});if(m.msg&&m.msg.type!=='ping'){saveStore();report()}else ch.send({type:'state',s:snapshot(store,m.id),ack:store.last[m.id]||0})}
     catch(e){ch.send({type:'error',message:e.message,n:m.msg?.n})}
   }
   const forget=()=>{pending=null;save('pending:'+code,null)};
   function receive(m){lastContact=Date.now();status('В комнате');if(m.type==='state'){if(pending&&m.ack>=pending.n)forget();accept(m.s)}else if(m.type==='error'){if(pending?.n===m.n)forget();notice(m.message)}}
-  const send=()=>{const ch=link?.open?link:relay;if(ch?.open)ch.send({id,msg:pending||{type:'ping'}})};
+  const send=()=>{const packet={id,msg:pending||{type:'ping'}};if(link?.open)link.send(packet);if(relay?.open)relay.send(packet);else relay?.discover?.()};
   async function poll(){
     if(!dirty)return;dirty=false;
     try{const msg=pending,s=await api('room',{...localBody(),msg});if(msg&&pending===msg)forget();accept(s);status('В комнате')}
@@ -58,13 +58,13 @@ export function connect(update,status,notice){
       if(host){report();return}if(peer?.open&&!link){const c=peer.connect('ogonek27-'+code,{reliable:true});link=c;c.on('data',receive);c.on('open',send);c.on('close',()=>{if(link===c)link=null});c.on('error',()=>{if(link===c)link=null});setTimeout(()=>{if(link===c&&!c.open){link=null;c.close()}},6500)}
       send();if(Date.now()-lastContact>9500)status('Подключаемся к комнате…');
     }
-    setupPeer();async function setupRelay(){try{relay=await roomRelay({room:code,host,storeKey:'og27:relay:'+code,invite,onInvite:k=>{invite=k;report()},onPacket:host?acceptGuest:(_,m)=>receive(m),onIdle:ch=>clients.delete(ch),onListening:()=>{if(host)status('Комната открыта');else send()}})}catch{}}
+    setupPeer();async function setupRelay(){try{relay=await roomRelay({room:code,host,storeKey:'og27:relay:'+code,invite,onInvite:k=>{invite=k;if(host)report();else save('invite:'+code,k)},onPacket:host?acceptGuest:(_,m)=>receive(m),onIdle:ch=>clients.delete(ch),onListening:()=>{if(host)status('Комната открыта');else send()}})}catch{}}
     setupRelay();setInterval(()=>{if(peer.destroyed)setupPeer();else if(peer.disconnected){try{peer.reconnect()}catch{}}tick()},1800);
   }
   async function dispatch(a,p={}){
     if(host){
       if(demo||!info?.local){manage(store,a,p);
-        if(demo&&store.game.screen==='game'){const s=snapshot(store,'',true);if(s.phase==='ask'&&!s.paused&&s.token!==state?.token){try{manage(store,'demoFill',{mode:'random',token:s.token})}catch{}}}
+        if(demo&&['start','next','skip','resetQuestion'].includes(a)&&store.game.screen==='game'){const s=snapshot(store,'',true);if(s.phase==='ask'&&!s.paused&&s.token!==state?.token){try{manage(store,'demoFill',{mode:'bots',token:s.token})}catch{}}}
         saveStore();report()
       }else accept(await api('room',{...localBody(),command:a,payload:p,actionId:uid(),seq:state.seq}));
     }else{

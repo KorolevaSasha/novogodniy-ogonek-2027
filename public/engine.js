@@ -60,6 +60,19 @@ export function act(r,role,a,p={}){
  const g=r.games[r.game],i=g.index,q=g.log[i],m=r.music;
  if(p.token!==undefined&&p.token!==r.token)fails('Экран уже изменился');
  if(a==='settings'){settings(r,p);return r}
+ if(a==='editScore'){
+  check([1,2,3].includes(p.game)&&Number.isInteger(p.index)&&Number.isInteger(p.value),'Проверьте выбранное задание');
+  if(p.game===2){
+   const entry=m.played.find(x=>x.song===p.index);
+   check(entry&&[0,100,200,300].includes(p.value),'Выберите сыгранную песню и стоимость');
+   entry.points=p.value;
+  }else{
+   const row=r.games[p.game].log[p.index];
+   check(row&&int(p.team,row.points.length)&&int(p.value,p.game===1&&p.index>=23?4:2),'Проверьте баллы за этот вопрос');
+   row.points[p.team]=p.value;
+  }
+  r.token++;return r;
+ }
  if(a==='resetAll'){Object.assign(r,fresh(r,r.demo),{token:r.token+1});return r}
  if(a==='resetGame'){check(int(p.game,4));r.games[p.game]=empty();if(p.game===2)r.music=emptyMusic();if(r.game===p.game){r.screen='menu';r.paused=false}r.token++;return r}
  if(a==='menu'){if(r.screen==='game')pause(r,true);r.screen='menu';r.token++;return r}
@@ -80,7 +93,7 @@ export function act(r,role,a,p={}){
  if(a==='demoFill'||a==='demoAnswer'){
   check(r.demo&&r.game!==2);
   if(a==='demoAnswer'){check(int(p.player,6));submit(r,p.player,p);return r}
-  for(const id of ids){if(r.game===3&&!r.captains.includes(id))continue;
+  for(const id of ids){if(p.mode==='bots'&&id===0||r.game===3&&!r.captains.includes(id))continue;
    const max=r.game===0?6:2;let v=p.mode==='unanimous'?0:p.mode==='tie'?id%2:Math.floor(Math.random()*max);
    if(r.game===1&&i>=23)v=['Снег','Дом',id%2&&p.mode!=='unanimous'?'Лёд':'Уют'];
    submit(r,id,{token:r.token,value:v});

@@ -6,7 +6,8 @@ export function makeRoom(settings,demo=false){
 export function snapshot(store,id,host=false){
   const me=store.owners.indexOf(id);
   const state=view(store.game,host?'host':me<0?null:me);
-  return {...state,me:host?null:me<0?null:me,
+  const ledger=host?[1,3].flatMap(game=>Object.entries(store.game.games[game].log).filter(([,q])=>q.points.length).map(([index,q])=>({game,index:Number(index),points:[...q.points]}))).concat(store.game.music.played.map(p=>({game:2,index:p.song,team:p.pair,points:[p.points]}))):undefined;
+  return {...state,ledger,me:host?null:me<0?null:me,
     occupied:store.owners.map(Boolean), online:store.seen.map((v,i)=>!!store.owners[i]&&(store.game.demo||Date.now()-v<16000)), seq:store.seq};
 }
 export function participant(store,id,msg){

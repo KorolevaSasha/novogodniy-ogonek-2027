@@ -19,6 +19,7 @@ fs.mkdirSync(output,{recursive:true});
   }
   const action=(page,name)=>page.locator('[data-act="'+name+'"]').first();
   async function click(page,name){
+   const parent=action(page,name).locator('xpath=ancestor::details[1]'); if(await parent.count() && !await action(page,name).isVisible())await parent.locator('summary').click();
    if(['menu','reveal','next','finish','pause','resume','resetQuestion','final'].includes(name)){
      await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/room')&&JSON.parse(r.request().postData()||'{}').command),action(page,name).click()]);
    }else await action(page,name).click();
