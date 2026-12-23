@@ -1,0 +1,128 @@
+import {content} from './content.js';
+export const catalog=['Кто из нас?','Счастливы вместе','Допой, если сможешь','Что было раньше?'];
+const count=[15,29,43,10], ids=[0,1,2,3,4,5], teams=[0,1,2];
+const defaults=['Саша','Паша','Мама Саши','Папа Саши','Мама Паши','Папа Паши'];
+const fails=msg=>{throw new Error(msg)};
+const check=(condition,msg='Действие уже недоступно')=>{if(!condition) fails(msg)};
+const int=(n,max)=>Number.isInteger(n)&&n>=0&&n<max;
+const empty=()=>({index:0,log:{},status:'new'});
+const emptyMusic=()=>({played:[],selected:null,phase:'board',turn:0,deadline:0});
+function settings(r,p){
+ for(const [key,n] of [['names',6],['pairs',3]]) if(p[key]){
+  check(Array.isArray(p[key])&&p[key].length===n&&p[key].every(x=>typeof x==='string'&&x.length<=80),'Проверьте имена');
+  r[key]=p[key].map((x,i)=>x.trim()||(key==='names'?defaults[i]:''));
+ }
+ if(p.captains){check(p.captains.length===2&&p.captains.every((v,i)=>int(v,6)&&v%2===i),'Проверьте капитанов');r.captains=[...p.captains]}
+}
+export function fresh(p={},demo=false){
+ const r={screen:'lobby',game:0,token:1,paused:false,names:[...defaults],pairs:['','',''],captains:[0,1],demo,games:count.map(empty),music:emptyMusic()};
+ settings(r,p);return r;
+}
+const round=i=>i<12?0:i<23?1:2;
+const duration=(g,i)=>g===3?15000:g===1&&i>=23?30000:0;
+const normalize=s=>s.trim().replace(/\s+/g,' ').toLowerCase().replace(/ё/g,'е');
+function matches(a,b){
+ const set=new Set((a||[]).map(normalize).filter(Boolean));
+ return [...new Set((b||[]).map(normalize))].filter(x=>set.has(x)).length;
+}
+function enter(r,i){
+ const g=r.games[r.game];g.index=i;r.token++; const ms=duration(r.game,i);
+ if(!g.log[i])g.log[i]={phase:'ask',answers:ids.map(()=>null),submitted:ids.map(()=>false),points:[],deadline:ms?Date.now()+ms:0};
+ return g.log[i];
+}
+function submit(r,id,p){
+ const g=r.games[r.game],q=g.log[g.index];
+ check(r.screen==='game'&&!r.paused&&r.game!==2&&q.phase==='ask'&&p.token===r.token,'Приём ответов закрыт');
+ check(!q.deadline||Date.now()<q.deadline,'Время вышло');
+ if(r.game===3) check(r.captains.includes(id),'Отвечает капитан');
+ const v=p.value;
+ if(r.game===1&&g.index>=23)check(Array.isArray(v)&&v.length===3&&v.every(s=>typeof s==='string'&&s.length<=100),'Введите три ассоциации');
+ else check(int(v,r.game===0?6:2),'Выберите вариант');
+ q.answers[id]=Array.isArray(v)?[...v]:v;q.submitted[id]=p.submitted!==false;
+}
+function reveal(r,q,i){
+ if(q.phase!=='ask')return;
+ q.phase='result';q.deadline=0;
+ if(r.game===0)q.points=ids.map(id=>q.answers.filter(a=>a===id).length);
+ if(r.game===1)q.points=teams.map(t=>{const [a,b]=q.answers.slice(t*2,t*2+2);return i>=23?matches(a,b):Number(a!==null&&a===b)});
+ if(r.game===3)q.points=r.captains.map(id=>Number(q.answers[id]===content.history[i].correct));
+}
+function pause(r,on){
+ if(r.paused===on)return;
+ const g=r.games[r.game],q=r.game===2?r.music:g.log[g.index];
+ if(q){if(on){q.remaining=q.deadline?Math.max(1,q.deadline-Date.now()):0;q.deadline=0}
+ else {q.deadline=q.remaining?Date.now()+q.remaining:0;delete q.remaining}}
+ r.paused=on;r.token++;
+}
+export function act(r,role,a,p={}){
+ if(a==='answer'){check(int(role,6));submit(r,role,p);return r}
+ check(role==='host','Управление доступно только ведущей');
+ const g=r.games[r.game],i=g.index,q=g.log[i],m=r.music;
+ if(p.token!==undefined&&p.token!==r.token)fails('Экран уже изменился');
+ if(a==='settings'){settings(r,p);return r}
+ if(a==='resetAll'){Object.assign(r,fresh(r,r.demo),{token:r.token+1});return r}
+ if(a==='resetGame'){check(int(p.game,4));r.games[p.game]=empty();if(p.game===2)r.music=emptyMusic();if(r.game===p.game){r.screen='menu';r.paused=false}r.token++;return r}
+ if(a==='menu'){if(r.screen==='game')pause(r,true);r.screen='menu';r.token++;return r}
+ if(a==='start'){
+  check(int(p.game,4));if(r.screen==='game'&&r.game!==p.game)pause(r,true);
+  r.game=p.game;
+  const ng=r.games[r.game], clock=r.game===2?r.music:ng.log[ng.index];
+  r.screen=ng.status==='done'?'done':'game';
+  r.paused=clock?.remaining!==undefined;
+  if(r.paused)pause(r,false);
+  if(ng.status!=='done'){ng.status='active';enter(r,ng.index)}return r;
+ }
+ if(a==='final'){check(r.games.every(x=>x.status==='done'));r.screen='final';return r}
+ check(r.screen==='game');
+ if(a==='pause'||a==='resume'){pause(r,a==='pause');return r}
+ check(!r.paused,'Игра на паузе');
+ if(a==='finish'){g.status='done';r.screen='done';r.token++;return r}
+ if(a==='demoFill'||a==='demoAnswer'){
+  check(r.demo&&r.game!==2);
+  if(a==='demoAnswer'){check(int(p.player,6));submit(r,p.player,p);return r}
+  for(const id of ids){if(r.game===3&&!r.captains.includes(id))continue;
+   const max=r.game===0?6:2;let v=p.mode==='unanimous'?0:p.mode==='tie'?id%2:Math.floor(Math.random()*max);
+   if(r.game===1&&i>=23)v=['Снег','Дом',id%2&&p.mode!=='unanimous'?'Лёд':'Уют'];
+   submit(r,id,{token:r.token,value:v});
+  }return r;
+ }
+ if(r.game===2){
+  if(a==='selectSong'){check(m.phase==='board'&&int(p.song,43)&&!m.played.some(x=>x.song===p.song));m.selected=p.song;m.phase='intro'}
+  else if(a==='musicPhase'){check(m.selected!==null&&['intro','sing','check'].includes(p.phase));m.phase=p.phase;m.deadline=p.phase==='sing'?Date.now()+10000:0}
+  else if(a==='award'){check(m.phase==='check'&&[0,100,200,300].includes(p.points));m.played.push({song:m.selected,pair:m.turn,points:p.points});Object.assign(m,{selected:null,phase:'board',deadline:0,turn:(m.turn+1)%3})}
+  else if(a==='undoSong'){check(m.phase==='board'&&m.played.length);m.turn=m.played.pop().pair}
+  else if(a==='resetQuestion'||a==='skip'){Object.assign(m,{selected:null,phase:'board',deadline:0})}
+  else fails('Недоступная команда');
+  r.token++;return r;
+ }
+ if(a==='reveal'){if(q.phase==='result'&&r.game===0)q.phase='detail';else reveal(r,q,i)}
+ else if(a==='correct'){check(r.game!==0&&q.points.length&&int(p.team,q.points.length)&&int(p.value,r.game===1&&i>=23?4:2));q.points[p.team]=p.value}
+ else if(a==='extend'){check(q.phase==='ask'&&q.deadline&&Number.isFinite(p.seconds)&&p.seconds>0&&p.seconds<=600);q.deadline=Math.max(Date.now(),q.deadline)+p.seconds*1000}
+ else if(a==='resetQuestion'){delete g.log[i];enter(r,i)}
+ else if(a==='back'){check(i>0||q.phase==='round');if(q.phase==='round')q.phase='result';else enter(r,i-1)}
+ else if(a==='skip'||a==='next'){
+  check(a==='skip'||q.phase!=='ask','Сначала покажите результаты');
+  if(a==='skip'&&q.phase==='ask'){q.phase='result';q.deadline=0}
+  if(r.game===0&&q.phase==='result'&&a==='next'){q.phase='detail'}
+  else if(r.game===1&&[11,22,28].includes(i)&&q.phase!=='round'){q.phase='round'}
+  else if(i+1>=count[r.game]){g.status='done';r.screen='done'}
+  else enter(r,i+1);
+ }else fails('Неизвестная команда');
+ r.token++;return r;
+}
+function question(r,i,role,shown){
+ if(r.game===0)return {text:content.who[i],options:r.names,round:0};
+ if(r.game===1){
+ const n=round(i);const text=n===2?content.words[i-23]:n===1?'Что выберешь ты?':i<6?'Что выберет жена?':'Что выберет муж?';
+ return {round:n,text,roleText:n===0&&int(role,6)?role%2===Number(i>=6)?'Что выберешь ты?':i<6?'Что выберет твоя жена?':'Что выберет твой муж?':text,options:content.choices[i]||[]};
+ }
+ if(r.game===3){const h=content.history[i];return shown?{...h,round:0}:{text:h.text,options:h.options,round:0}}
+ return {text:catalog[2],options:[],round:0};
+}
+export function view(r,role){
+ const g=r.games[r.game],i=g.index,q=g.log[i],shown=q&&q.phase!=='ask';
+ const tables={family:teams.map(()=>[0,0,0]),music:teams.map(t=>r.music.played.filter(x=>x.pair===t).reduce((sum,x)=>sum+x.points,0)),history:[0,0]};
+ for(const [key,row] of Object.entries(r.games[1].log))row.points.forEach((v,t)=>tables.family[t][round(Number(key))]+=v);
+ for(const row of Object.values(r.games[3].log))row.points.forEach((v,t)=>tables.history[t]+=v);
+ return {names:[...r.names],pairs:r.pairs.map((n,t)=>n||r.names.slice(2*t,2*t+2).join(' и ')),pairOverrides:[...r.pairs],captains:[...r.captains],demo:r.demo,screen:r.screen,game:r.game,status:r.games.map(x=>x.status),index:i,phase:q?.phase||'ask',paused:r.paused,deadline:q?.deadline||0,token:r.token,question:question(r,i,role,shown),mine:int(role,6)?q?.answers[role]??null:null,answered:q?.submitted||ids.map(()=>false),answers:shown&&(r.game!==0||q.phase==='detail')?q.answers:null,points:shown?q.points:[],tables,music:structuredClone(r.music)};
+}

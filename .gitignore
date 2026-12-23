@@ -1,0 +1,15 @@
+.rooms/
+node_modules/
+playwright-report/
+test-results/
+.env
+.env.*
+!.env.example
+*.mp3
+*.m4a
+*.flac
+*.aac
+*.ogg
+*.wav
+!public/assets/music/rehearsal-1.wav
+!public/assets/music/rehearsal-2.wav
