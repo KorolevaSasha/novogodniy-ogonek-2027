@@ -58,13 +58,17 @@ fs.mkdirSync(output,{recursive:true});
   await start(0);
   await Promise.all(players.map((p,i)=>p.locator('[data-act="answer"][data-value="'+(i%2)+'"]').click()));
   await until(async()=>(await state()).answered.every(Boolean));
+  await players[0].locator('[data-act=answer][data-value="2"]').click();
+  await players[0].locator('[data-act=answer][data-value="2"][aria-pressed=true]').waitFor();
+  await players[0].locator('[data-act=answer][data-value="3"]').click();
+  await players[0].locator('[data-act=answer][data-value="3"][aria-pressed=true]').waitFor();
   assert.equal((await state()).answers,null);
   await capture(players[0],'04-phone',false);await capture(host,'05-vote');
   await players[0].reload();await players[0].locator('[data-act="answer"]').first().waitFor();
   await players[1].context().setOffline(true);await click(host,'reveal');
-  assert.deepEqual((await state()).points,[3,3,0,0,0,0]);await capture(host,'06-results');
+  assert.deepEqual((await state()).points,[3,3,1,1,0,0]);await capture(host,'06-results');
   await players[1].context().setOffline(false);
-  await host.reload();await click(host,'next');assert.deepEqual((await state()).answers,[[0],[1],[0],[1],[0],[1]]);
+  await host.reload();await click(host,'next');assert.deepEqual((await state()).answers,[[0,2,3],[1],[0],[1],[0],[1]]);
   await click(host,'next');await players[1].locator('[data-act="answer"]').first().waitFor();
   await click(host,'pause');assert.ok((await state()).paused);await click(host,'resume');
   await click(host,'resetQuestion');
@@ -104,7 +108,7 @@ fs.mkdirSync(output,{recursive:true});
   await capture(host,'09-history');await click(host,'reveal');assert.deepEqual((await state()).points,[1,1]);
   while((await state()).screen==='game'){
     const s=await state();
-    if(s.phase==='ask'){if(s.index===10){await capture(host,'12-sofa');await players[0].locator('[data-act=answer][data-value=0]').click();await players[1].locator('[data-act=answer][data-value=0]').click();await until(async()=>(await state()).answered.filter(Boolean).length===2);}await click(host,'reveal');if(s.index===10)assert.deepEqual((await state()).points,[1,1]);}else await click(host,'next');
+    if(s.phase==='ask'){if(s.index===10){await capture(host,'12-sofa');await players[0].locator('[data-act=answer][data-value="0"]').click();await players[1].locator('[data-act=answer][data-value="0"]').click();await until(async()=>(await state()).answered.filter(Boolean).length===2);}await click(host,'reveal');if(s.index===10)assert.deepEqual((await state()).points,[1,1]);}else await click(host,'next');
   }
   await click(host,'menu');await click(host,'final');await capture(host,'10-final');
   await host.setViewportSize({width:1920,height:1080});await capture(host,'11-final-1080');
