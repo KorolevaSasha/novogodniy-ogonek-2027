@@ -24,7 +24,7 @@ export function fresh(p={},demo=false){
  settings(r,p);return r;
 }
 const round=i=>i<12?0:i<23?1:2;
-const duration=(g,i)=>g===3?15000:g===1&&i>=23?30000:0;
+const duration=(g,i)=>g===1&&i>=23?30000:0;
 const normalize=s=>s.trim().replace(/\s+/g,' ').toLowerCase().replace(/ё/g,'е');
 function matches(a,b){
  const set=new Set((a||[]).map(normalize).filter(Boolean));
@@ -38,7 +38,7 @@ function enter(r,i){
 function submit(r,id,p){
  const g=r.games[r.game],q=g.log[g.index];
  check(r.screen==='game'&&!r.paused&&r.game!==2&&q.phase==='ask'&&p.token===r.token,'Приём ответов закрыт');
- check(!q.deadline||Date.now()<q.deadline,'Время вышло');
+ check(r.game===3||!q.deadline||Date.now()<q.deadline,'Время вышло');
  if(r.game===3) check(r.captains.includes(id),'Отвечает капитан');
  const v=p.value;
  if(r.game===1&&g.index>=23)check(Array.isArray(v)&&v.length===3&&v.every(s=>typeof s==='string'&&s.length<=100),'Введите три ассоциации');
@@ -56,7 +56,8 @@ function reveal(r,q,i){
 function pause(r,on){
  if(r.paused===on)return;
  const g=r.games[r.game],q=r.game===2?r.music:g.log[g.index];
- if(q){if(on){q.remaining=q.deadline?Math.max(1,q.deadline-Date.now()):0;q.deadline=0}
+ if(q){if(r.game===3){q.deadline=0;if(on)q.remaining=0;else delete q.remaining}
+ else if(on){q.remaining=q.deadline?Math.max(1,q.deadline-Date.now()):0;q.deadline=0}
  else {q.deadline=q.remaining?Date.now()+q.remaining:0;delete q.remaining}}
  r.paused=on;r.token++;
 }
@@ -116,7 +117,7 @@ export function act(r,role,a,p={}){
  }
  if(a==='reveal'){if(q.phase==='result'&&r.game===0)q.phase='detail';else reveal(r,q,i)}
  else if(a==='correct'){check(r.game!==0&&q.points.length&&int(p.team,q.points.length)&&int(p.value,r.game===1&&i>=23?4:2));q.points[p.team]=p.value}
- else if(a==='extend'){check(q.phase==='ask'&&q.deadline&&Number.isFinite(p.seconds)&&p.seconds>0&&p.seconds<=600);q.deadline=Math.max(Date.now(),q.deadline)+p.seconds*1000}
+ else if(a==='extend'){check(r.game!==3&&q.phase==='ask'&&q.deadline&&Number.isFinite(p.seconds)&&p.seconds>0&&p.seconds<=600);q.deadline=Math.max(Date.now(),q.deadline)+p.seconds*1000}
  else if(a==='resetQuestion'){delete g.log[i];enter(r,i)}
  else if(a==='back'){check(i>0||q.phase==='round');if(q.phase==='round')q.phase='result';else enter(r,i-1)}
  else if(a==='skip'||a==='next'){
@@ -144,5 +145,5 @@ export function view(r,role){
  const tables={family:teams.map(()=>[0,0,0]),music:teams.map(t=>r.music.played.filter(x=>x.pair===t).reduce((sum,x)=>sum+x.points,0)),history:[0,0]};
  for(const [key,row] of Object.entries(r.games[1].log))row.points.forEach((v,t)=>tables.family[t][round(Number(key))]+=v);
  for(const row of Object.values(r.games[3].log))row.points.forEach((v,t)=>tables.history[t]+=v);
- return {names:[...r.names],pairs:r.pairs.map((n,t)=>n||r.names.slice(2*t,2*t+2).join(' и ')),pairOverrides:[...r.pairs],captains:[...r.captains],demo:r.demo,screen:r.screen,game:r.game,status:r.games.map(x=>x.status),index:i,phase:q?.phase||'ask',paused:r.paused,deadline:q?.deadline||0,token:r.token,question:question(r,i,role,shown),mine:int(role,6)?q?.answers[role]??null:null,answered:q?.submitted||ids.map(()=>false),answers:shown&&(r.game!==0||q.phase==='detail')?q.answers:null,points:shown?q.points:[],tables,music:structuredClone(r.music)};
+ return {names:[...r.names],pairs:r.pairs.map((n,t)=>n||r.names.slice(2*t,2*t+2).join(' и ')),pairOverrides:[...r.pairs],captains:[...r.captains],demo:r.demo,screen:r.screen,game:r.game,status:r.games.map(x=>x.status),index:i,phase:q?.phase||'ask',paused:r.paused,deadline:r.game===3?0:q?.deadline||0,token:r.token,question:question(r,i,role,shown),mine:int(role,6)?q?.answers[role]??null:null,answered:q?.submitted||ids.map(()=>false),answers:shown&&(r.game!==0||q.phase==='detail')?q.answers:null,points:shown?q.points:[],tables,music:structuredClone(r.music)};
 }

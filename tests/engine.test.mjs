@@ -13,6 +13,7 @@ test('Полный вечер, раскрытие и максимумы кажд
       const v=view(r,'host');
       if(v.phase==='ask'){
         questions++;
+        if(game===3)assert.equal(v.deadline,0);
         assert.equal(v.answers,null);
         assert.equal(v.question.correct,undefined);
         for(let id=0;id<6;id++){
@@ -72,6 +73,10 @@ test('Шесть профилей, независимый ноутбук, пов
   assert.deepEqual(snapshot(s,ids[0]).online,Array(6).fill(true));
   assert.throws(()=>participant(s,'a'.repeat(32),{type:'join',n:1,player:0}));
   manage(s,'start',{game:3});const payload={token:s.game.token,value:1};
+  assert.equal(snapshot(s,ids[2]).deadline,0);
+  // A room saved before the update may still contain an expired timer.
+  s.game.games[3].log[0].deadline=Date.now()-1;
+  assert.equal(snapshot(s,ids[2]).deadline,0);
   assert.throws(()=>participant(s,ids[0],{type:'answer',n:2,payload}));
   for(const id of [2,5])participant(s,ids[id],{type:'answer',n:2,payload});
   participant(s,ids[2],{type:'answer',n:2,payload:{...payload,value:0}});
