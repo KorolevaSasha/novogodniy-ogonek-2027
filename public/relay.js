@@ -5,14 +5,14 @@ const algorithm={name:'ECDH',namedCurve:'P-256'};
 export async function roomRelay({room,host,storeKey,invite,onInvite,onPacket,onIdle,onListening}){
   const validPublic = value => /^[\w-]{87}$/.test(value);
   if(!host&&invite&&!validPublic(invite))throw Error('Ссылка комнаты неполная. Отсканируйте QR-код снова.');
-  const saved=host&&localStorage.getItem(storeKey);
+  const saved=localStorage.getItem(storeKey);
   const pair=saved?JSON.parse(saved):null;
   let priv,pub;
   if(pair){priv=await crypto.subtle.importKey('jwk',pair.private,algorithm,false,['deriveKey']);pub=pair.public}
   else{
     const keys=await crypto.subtle.generateKey(algorithm,true,['deriveKey']);
     priv=keys.privateKey;pub=encode(await crypto.subtle.exportKey('raw',keys.publicKey));
-    if(host)localStorage.setItem(storeKey,JSON.stringify({private:await crypto.subtle.exportKey('jwk',priv),public:pub}));
+    localStorage.setItem(storeKey,JSON.stringify({private:await crypto.subtle.exportKey('jwk',priv),public:pub}));
   }
   if(host)onInvite(pub);
   async function shared(remote){
@@ -20,14 +20,16 @@ export async function roomRelay({room,host,storeKey,invite,onInvite,onPacket,onI
     return crypto.subtle.deriveKey({name:'ECDH',public:k},priv,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
   }
   const base='ogonek2027-v1/'+room+'/', incoming=host?'in':'out', outgoing=host?'out':'in';
-  const client=mqtt.connect('wss://broker.emqx.io:8084/mqtt',{reconnectPeriod:2500,connectTimeout:8000,clean:true,queueQoSZero:false});
+  function openBroker(url){
+  const client=mqtt.connect(url,{reconnectPeriod:1800,connectTimeout:6000,keepalive:15,clean:true,queueQoSZero:false});
+  let subscribed=false;
   const guests=new Map();
   function channel(guest){
     const key=shared(host?guest:invite);
     let sending=Promise.resolve(), receiving=Promise.resolve();
-    const ch={seen:Date.now(),get open(){return client.connected},send(msg){
+    const ch={seen:Date.now(),get open(){return subscribed&&client.connected},send(msg){
       sending=sending.then(async()=>{
-        if(!client.connected)return;
+        if(!subscribed||!client.connected)return;
         const iv=crypto.getRandomValues(new Uint8Array(12));
         const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode(outgoing)},await key,new TextEncoder().encode(JSON.stringify(msg)));
         const packet=new Uint8Array(12+cipher.byteLength);packet.set(iv);packet.set(new Uint8Array(cipher),12);
@@ -43,11 +45,13 @@ export async function roomRelay({room,host,storeKey,invite,onInvite,onPacket,onI
   }
   let guestChannel=host||!invite?null:channel(pub);
   const discovery=base+'discover', welcome=base+'welcome/';
-  function discover(){if(!host&&!guestChannel&&client.connected)client.publish(discovery,pub);}
+  function discover(){if(!host&&!guestChannel&&subscribed&&client.connected)client.publish(discovery,pub);}
   const topics=[base+incoming+'/'+(host?'+':pub)];
   if(host)topics.push(discovery);
   else if(!invite)topics.push(welcome+pub);
-  client.on('connect',()=>client.subscribe(topics,err=>{if(!err){discover();onListening();}}));
+  client.on('connect',()=>client.subscribe(topics,err=>{if(!err){subscribed=true;discover();onListening();}}));
+  client.on('close',()=>{subscribed=false});
+  client.on('offline',()=>{subscribed=false});
   client.on('error',()=>{});
   client.on('message',(topic,payload)=>{
     if(host&&topic===discovery){
@@ -58,7 +62,7 @@ export async function roomRelay({room,host,storeKey,invite,onInvite,onPacket,onI
     if(!host&&topic===welcome+pub){
       if(guestChannel)return;
       const advertised=new TextDecoder().decode(payload);
-      if(validPublic(advertised)){
+      if(validPublic(advertised)&&(!invite||invite===advertised)){
         invite=advertised;guestChannel=channel(pub);onInvite(invite);onListening();
       }
       return;
@@ -70,7 +74,8 @@ export async function roomRelay({room,host,storeKey,invite,onInvite,onPacket,onI
     guests.get(guest).receive(payload);
   });
   if(host)setInterval(()=>{for(const [k,c] of guests)if(Date.now()-c.seen>45000){guests.delete(k);onIdle(c)}},10000);
-  if(host)return null;
-  return {get open(){return !!guestChannel?.open},send(msg){guestChannel?.send(msg)},discover};
+  return {get ready(){return subscribed},get open(){return !!guestChannel?.open},send(msg){if(guestChannel?.open)guestChannel.send(msg)},discover,reconnect(force=false){if(force||!client.connected&&!client.reconnecting)client.reconnect()}};
+  }
+  return openBroker('wss://broker.emqx.io:8084/mqtt');
 }
 

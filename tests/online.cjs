@@ -40,6 +40,7 @@ async function main(){
       return p;
     }
     const host=await device();await host.goto(url);
+    await host.evaluate(()=>localStorage.setItem('og27:preferences',JSON.stringify({nameVersion:2,names:['Тест 1','Тест 2','Тест 3','Тест 4','Тест 5','Тест 6']})));
     await host.locator('[data-act=create]').click();
     const anchor=host.locator('.invite a');await anchor.waitFor();
     await host.waitForFunction(()=>document.querySelector('.invite a')?.hash.length>0,{},{timeout:8000}).catch(()=>{});
@@ -58,6 +59,12 @@ async function main(){
     await Promise.all(guests.map((p,i)=>p.locator('[data-act=answer][data-value="'+(i%2)+'"]').click()));
     await host.getByText('Ответили 6 из 6').waitFor();
     await manual.reload();await manual.locator('[data-act=answer][aria-pressed=true]').waitFor();
+    await guests[3].context().setOffline(true);await guests[4].context().setOffline(true);
+    await host.locator('[data-act=reveal]').click();await host.locator('[data-act=next]').click();await host.locator('[data-act=next]').click();
+    await host.getByText('Ответили 0 из 6').waitFor();
+    await guests[3].context().setOffline(false);await guests[4].context().setOffline(false);
+    await Promise.all(guests.map(async p=>{await p.getByText('Кто из нас сначала прочитает все отзывы в интернете, даже если покупает чайник?').waitFor();await p.locator('[data-act=answer][data-value="0"]').click()}));
+    await host.getByText('Ответили 6 из 6').waitFor();
     await host.reload();await host.getByText('Ответили 6 из 6').waitFor();
     await host.locator('[data-act=reveal]').click();await scan.locator('.votes').waitFor();await manual.locator('.votes').waitFor();
     assert.equal(await host.locator('.vote').count(),6);

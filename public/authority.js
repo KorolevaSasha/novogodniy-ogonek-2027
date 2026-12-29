@@ -14,16 +14,16 @@ export function participant(store,id,msg){
   if(typeof id!=='string'||!/^[-a-f0-9]{32,40}$/i.test(id)) throw Error('Подключитесь снова');
   let i=store.owners.indexOf(id);
   if(i>=0)store.seen[i]=Date.now();
-  if(msg.type==='ping')return;
+  if(msg.type==='ping')return false;
   if(!Number.isSafeInteger(msg.n)||msg.n<=0)throw Error('Повторите действие');
-  if((store.last[id]||0)>=msg.n)return;
+  if((store.last[id]||0)>=msg.n)return false;
   if(msg.type==='join'){
     const seat=msg.player;
     if(!Number.isInteger(seat)||seat<0||seat>5||i>=0&&i!==seat||store.owners[seat]&&store.owners[seat]!==id)throw Error('Это место уже занято');
     store.owners[seat]=id;store.seen[seat]=Date.now();
   }else if(msg.type==='answer'&&i>=0)act(store.game,i,'answer',msg.payload);
   else throw Error('Сначала выберите имя');
-  store.last[id]=msg.n;store.seq++;
+  store.last[id]=msg.n;store.seq++;return true;
 }
 export function manage(store,a,p={}){
   if(a==='release'){const i=p.player;if(!Number.isInteger(i)||i<0||i>5)throw Error('Выберите профиль');store.owners[i]=null;store.seen[i]=0}

@@ -51,7 +51,7 @@ function render(){
  if(panel==='settings'){drawSettings();return}
  if(panel==='manual'){app.innerHTML=head('Подключение','Код комнаты')+'<form id="manual"><label>Шесть цифр с телевизора<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autofocus></label><button class="primary">Подключиться</button></form>'+btn('close','Назад');return}
  if(panel==='adjust'||panel==='bots'||panel==='ledger'){aux();return}
- app.innerHTML=home?welcome():!s?head('Подключение','Ищем комнату…'):s.screen==='final'?finale():!host?player():s.screen==='lobby'?lobby():s.screen==='menu'?menu():s.screen==='done'?done():question();
+ app.innerHTML=home?welcome():!s?head('Подключение','Ищем комнату…')+'<p>Проверьте, что у ведущей открыта эта комната.</p>'+btn('reconnect','Повторить подключение'):s.screen==='final'?finale():!host?player():s.screen==='lobby'?lobby():s.screen==='menu'?menu():s.screen==='done'?done():question();
  if($('#music'))$('#music').append(musicBoard(s,host,run,render));
  const timer=$('[data-deadline]');if(timer){const draw=()=>{const left=Math.max(0,Math.ceil((s.deadline-Date.now())/1000));timer.textContent=left?left+' сек.':'Время вышло';app.querySelectorAll('[data-act=answer],#assoc input,[data-act=submitAssoc]').forEach(x=>x.disabled=!left)};draw();clockId=setInterval(draw,200)}
 }
@@ -82,6 +82,7 @@ app.addEventListener('change',async e=>{if(e.target.id==='importfile')try{const 
 app.addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]');if(!b||busy)return;busy=true;const a=b.dataset.act,p=b.dataset;
  try{
+ if(a==='reconnect'){location.reload();return}
  if(a==='create'||a==='demo'){await create(read('preferences',{}),a==='demo');return}
  if(a==='continue'){location.href='?room='+read('last')+'&host';return}
  if(a==='goSettings'||a==='manual'||a==='adjust'||a==='bots'){panel=a==='goSettings'?'settings':a;settingsTab='';render();return}
