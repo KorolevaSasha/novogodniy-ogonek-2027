@@ -112,7 +112,7 @@ async function prepareClip(ctx,room) {
   try {
     const file=await fileAt(ctx.song);
     if (ctx!==active) return;
-    if (!file && !room.demo) {status('Запись ещё не загружена. Её можно добавить в настройках музыки.');return;}
+    if (!file && !room.demo) {status('Включите песню в Яндекс Музыке, остановите вручную и нажмите «А теперь вы!».');return;}
     ctx.demoFile=!file;
     const cfg=file?settings[ctx.song]:defaults(songs[ctx.song]);
     ctx.range=ctx.phase==='intro'?[cfg.start,cfg.stop]:[cfg.checkStart,cfg.checkEnd];
@@ -149,9 +149,32 @@ function countdown(node,deadline) {
   tick();
   const handle=setInterval(()=>{if(!node.isConnected)clearInterval(handle);else tick();},200);
 }
+const videoLinks=['https://www.youtube.com/watch?v=2RwJ6q6sonE','https://www.youtube.com/watch?v=sVliUuduGq8','https://www.youtube.com/watch?v=9KTPWUzo7sI'];
+function videoRound(root,room,host,dispatch){
+ clearActive();
+ showScores(root,room);
+ const played=room.music.videos||[],pair=played.length;
+ root.append(el('h2','',pair>=3?'Видео-раунд завершён':'Допой, если сможешь · Видео-раунд'));
+ const list=el('div','mu-video-list');
+ room.pairs.forEach((name,i)=>{
+  const card=el('article','panel mu-video-card'+(i===pair?' current':''));
+  card.append(el('h3','',name),el('p','',i<played.length?'Начислено: '+played[i]+' баллов':i===pair?'Следующее выступление':'Ожидает своего хода'));
+  if(host&&i===pair){const link=el('a','primary','Открыть видео №'+(i+1)+' на YouTube');link.href=videoLinks[i];link.target='_blank';link.rel='noopener noreferrer';card.append(link)}
+  list.append(card);
+ });
+ root.append(list);
+ if(!host){root.append(el('p','mu-note','Видео включает ведущая на телевизоре.'));return root}
+ const actions=el('div','mu-actions');
+ if(pair<3)actions.append(btn('Засчитать · +300',()=>dispatch('videoAward',{points:300}),'primary'),btn('Не засчитать',()=>dispatch('videoAward',{points:0})));
+ if(played.length)actions.append(btn('Отменить последнее видео',()=>dispatch('undoVideo',{})));
+ actions.append(btn('Вернуться к песням',()=>dispatch('backToSongs',{})));
+ if(pair>=3)actions.append(btn('Завершить конкурс',()=>dispatch('finish',{}),'primary'));
+ root.append(actions);return root;
+}
 export function musicBoard(room,host,dispatch,redraw) {
   const root=el('section','mu-game');
   const m=room.music;
+  if(m.phase==='videos')return videoRound(root,room,host,dispatch);
   const isBoard=m.selected===null || m.phase==='board';
   const key=String(room.code || room.id || '')+'/'+m.selected+'/'+m.phase;
   if(!host || isBoard || active?.key!==key) clearActive();
@@ -182,6 +205,7 @@ export function musicBoard(room,host,dispatch,redraw) {
     if(host){
       const actions=el('div','mu-actions');
       if(m.played.length)actions.append(btn('Отменить последний ход',()=>dispatch('undoSong',{})));
+      actions.append(btn('Видео-раунд',()=>dispatch('startVideos',{}),'primary'));
       actions.append(btn('Завершить конкурс',()=>{
         const turns=[0,0,0];m.played.forEach(entry=>turns[entry.pair]++);
         const message=new Set(turns).size>1?'Пары сыграли разное количество ходов. Завершить конкурс?':'Завершить музыкальный конкурс?';
@@ -212,6 +236,7 @@ export function musicBoard(room,host,dispatch,redraw) {
     ctx.label=el('p','mu-note',ctx.message);
     stage.append(ctx.label,volumeControl(ctx.audio));
     actions.append(btn('Воспроизвести фрагмент',()=>playClip(ctx)));
+    const search=el('a','secondary mu-external','Найти песню в Яндекс Музыке');search.href='https://music.yandex.ru/search?text='+encodeURIComponent(track.artist+' '+track.title);search.target='_blank';search.rel='noopener noreferrer';actions.append(search);
   }
   if(m.phase==='intro')actions.append(btn('А теперь вы!',()=>dispatch('musicPhase',{phase:'sing'})));
   if(m.phase==='sing')actions.append(btn('Послушать снова',()=>dispatch('musicPhase',{phase:'intro'})),btn('Проверить',()=>dispatch('musicPhase',{phase:'check'}),'primary'));

@@ -5,21 +5,41 @@ export const save=(k,v)=>localStorage.setItem('og27:'+k,JSON.stringify(v));
 const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(18)),b=>b.toString(16).padStart(2,'0')).join('');
 export const params=new URLSearchParams(location.search), code=params.get('room')||'';
 export const demo=params.has('demo'),host=demo||params.has('host')&&!!read('key:'+code);
-let info=null;
-if(!location.hostname.endsWith('.github.io')){
+const cloudOrigin='https://ogonek-2027-rooms.courteousalto4.chatgpt.site';
+const published=location.hostname.endsWith('.github.io');
+let info=null,cloud=false;
+if(!published){
   try{const r=await fetch('./api/info',{cache:'no-store'});if(r.ok)info=await r.json()}catch{}
 }
-async function api(path,body){const r=await fetch('./api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error||'Нет связи');return d}
+async function api(path,body,useCloud=cloud){
+  const base=useCloud?cloudOrigin+'/api/':'./api/';
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),6000);
+  try{
+    const r=await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:controller.signal});
+    const d=await r.json();
+    if(!r.ok){const error=Error(d.error||'Нет связи');error.status=r.status;throw error}
+    return d;
+  }finally{clearTimeout(timeout)}
+}
+if(published&&code&&!demo){
+  cloud=params.has('cloud')||host&&read('cloud:'+code,false);
+  if(!host&&!cloud){
+    try{
+      const response=await fetch(cloudOrigin+'/api/info?room='+encodeURIComponent(code),{cache:'no-store',signal:AbortSignal.timeout(6000)});
+      cloud=response.status!==404;
+    }catch{cloud=true}
+  }
+}
 export async function create(settings,demoMode=false){
   if(demoMode){save('demo',makeRoom(settings,true));location.href='?demo';return}
   let c,key;
-  if(info?.local){({code:c,key}=await api('create',{settings}))}else{
+  if(info?.local){({code:c,key}=await api('create',{settings},false))}else if(published){({code:c,key}=await api('create',{settings},true));save('cloud:'+c,true)}else{
     c=String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000);key=uid();save('room:'+c,makeRoom(settings));
   }
-  save('key:'+c,key);save('last',c);location.href='?room='+c+'&host';
+  save('key:'+c,key);save('last',c);location.href='?room='+c+'&host'+(published?'&cloud=1':'');
 }
 let invite=location.hash.slice(1)||read('invite:'+code,'');
-export function joinURL(){const u=new URL(location.pathname,location.origin);if(info?.lan&&['localhost','127.0.0.1'].includes(u.hostname))u.hostname=info.lan;u.searchParams.set('room',code);if(invite)u.hash=invite;return u.href}
+export function joinURL(){const u=new URL(location.pathname,location.origin);if(info?.lan&&['localhost','127.0.0.1'].includes(u.hostname))u.hostname=info.lan;u.searchParams.set('room',code);if(cloud)u.searchParams.set('cloud','1');if(invite&&!cloud)u.hash=invite;return u.href}
 export function connect(update,status,notice){
   let state,store,relay,peer,link,lastContact=0,peerContact=0,peerStarted=0,relayReset=Date.now(),pending=read('pending:'+code),dirty=true;
   const id=read('id:'+code)||uid();save('id:'+code,id);
@@ -40,11 +60,11 @@ export function connect(update,status,notice){
   async function poll(){
     if(!dirty)return;dirty=false;
     try{const msg=pending,s=await api('room',{...localBody(),msg});if(msg&&pending===msg)forget();accept(s);status('В комнате')}
-    catch(e){if(e.message==='Failed to fetch')status('Восстанавливаем связь…');else{if(pending)forget();notice(e.message)}}finally{dirty=true}
+    catch(e){if(!e.status||e.status>=500){status('Восстанавливаем связь…')}else{if(pending)forget();notice(e.message);if(e.status===404)status('Комната не найдена')}}finally{dirty=true}
   }
   if(demo){
     store=read('demo')||makeRoom({},true);store.owners=store.owners.map((_,i)=>'demo'+i);report();status('Репетиция');
-  }else if(info?.local){poll();setInterval(poll,650)}
+  }else if(info?.local||cloud){poll();setInterval(poll,cloud?900:650);window.addEventListener('online',poll);window.addEventListener('pageshow',poll);document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()})}
   else{
     if(host){store=read('room:'+code);if(!store)throw Error('Сохранение комнаты отсутствует в этом браузере');report()}
     if(invite)save('invite:'+code,invite);
@@ -94,13 +114,13 @@ export function connect(update,status,notice){
   }
   async function dispatch(a,p={}){
     if(host){
-      if(demo||!info?.local){manage(store,a,p);
+      if(demo||!info?.local&&!cloud){manage(store,a,p);
         if(demo&&['start','next','skip','resetQuestion'].includes(a)&&store.game.screen==='game'){const s=snapshot(store,'',true);if(s.phase==='ask'&&!s.paused&&s.token!==state?.token){try{manage(store,'demoFill',{mode:'bots',token:s.token})}catch{}}}
         saveStore();report()
-      }else accept(await api('room',{...localBody(),command:a,payload:p,actionId:uid(),seq:state.seq}));
+      }else{const body={...localBody(),command:a,payload:p,actionId:uid(),seq:state?.seq};try{accept(await api('room',body))}catch(e){if(e.status&&e.status<500)throw e;accept(await api('room',body))}}
     }else{
       pending=a==='join'?{type:'join',player:p.player,n:msgSeq()}:{type:'answer',payload:p,n:msgSeq()};save('pending:'+code,pending);
-      if(info?.local)await poll();else send();
+      if(info?.local||cloud)await poll();else send();
     }
   }
   return dispatch;

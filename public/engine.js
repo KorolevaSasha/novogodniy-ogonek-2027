@@ -12,7 +12,7 @@ const fails=msg=>{throw new Error(msg)};
 const check=(condition,msg='Действие уже недоступно')=>{if(!condition) fails(msg)};
 const int=(n,max)=>Number.isInteger(n)&&n>=0&&n<max;
 const empty=()=>({index:0,log:{},status:'new'});
-const emptyMusic=()=>({played:[],selected:null,phase:'board',turn:0,deadline:0});
+const emptyMusic=()=>({played:[],selected:null,phase:'board',turn:0,deadline:0,videos:[]});
 function settings(r,p){
  for(const [key,n] of [['names',6],['pairs',3]]) if(p[key]){
   check(Array.isArray(p[key])&&p[key].length===n&&p[key].every(x=>typeof x==='string'&&x.length<=80),'Проверьте имена');
@@ -107,7 +107,11 @@ export function act(r,role,a,p={}){
   }return r;
  }
  if(r.game===2){
-  if(a==='selectSong'){check(m.phase==='board'&&int(p.song,songs.length)&&!m.played.some(x=>x.song===p.song));m.selected=p.song;m.phase='intro'}
+  if(a==='startVideos'){check(m.phase==='board');m.videos??=[];m.phase='videos';m.deadline=0}
+  else if(a==='videoAward'){check(m.phase==='videos'&&[0,300].includes(p.points));m.videos??=[];check(m.videos.length<3);m.videos.push(p.points)}
+  else if(a==='undoVideo'){check(m.phase==='videos'&&m.videos?.length);m.videos.pop()}
+  else if(a==='backToSongs'){check(m.phase==='videos');m.phase='board'}
+  else if(a==='selectSong'){check(m.phase==='board'&&int(p.song,songs.length)&&!m.played.some(x=>x.song===p.song));m.selected=p.song;m.phase='intro'}
   else if(a==='musicPhase'){check(m.selected!==null&&['intro','sing','check'].includes(p.phase));m.phase=p.phase;m.deadline=p.phase==='sing'?Date.now()+10000:0}
   else if(a==='award'){check(m.phase==='check'&&musicPoints(p.points));m.played.push({song:m.selected,pair:m.turn,points:p.points});Object.assign(m,{selected:null,phase:'board',deadline:0,turn:(m.turn+1)%3})}
   else if(a==='undoSong'){check(m.phase==='board'&&m.played.length);m.turn=m.played.pop().pair}
@@ -143,7 +147,7 @@ function question(r,i,role,shown){
 }
 export function view(r,role){
  const g=r.games[r.game],i=g.index,q=g.log[i],shown=q&&['result','detail','round'].includes(q.phase);
- const tables={family:teams.map(()=>[0,0,0]),music:teams.map(t=>r.music.played.filter(x=>x.pair===t).reduce((sum,x)=>sum+x.points,0)),history:[0,0]};
+ const tables={family:teams.map(()=>[0,0,0]),music:teams.map(t=>r.music.played.filter(x=>x.pair===t).reduce((sum,x)=>sum+x.points,0)+(r.music.videos?.[t]||0)),history:[0,0]};
  for(const [key,row] of Object.entries(r.games[1].log))row.points.forEach((v,t)=>tables.family[t][round(Number(key))]+=v);
  for(const row of Object.values(r.games[3].log))row.points.forEach((v,t)=>tables.history[t]+=v);
  return {names:[...r.names],pairs:r.pairs.map((n,t)=>n||r.names.slice(2*t,2*t+2).join(' и ')),pairOverrides:[...r.pairs],captains:[...r.captains],demo:r.demo,screen:r.screen,game:r.game,status:r.games.map(x=>x.status),index:i,phase:q?.phase||'ask',paused:r.paused,deadline:0,token:r.token,question:question(r,i,role,shown),mine:int(role,6)?q?.answers[role]??null:null,answered:q?.submitted||ids.map(()=>false),answers:shown&&(r.game!==0||q.phase==='detail')?q.answers:null,points:shown?q.points:[],tables,music:structuredClone(r.music)};

@@ -103,7 +103,7 @@ app.addEventListener('click',async e=>{
  if(a==='reveal'&&s.game===1&&s.question.round===2&&s.phase==='ask'&&!s.answered.every(Boolean)&&!confirm('Не все участники отправили ответы. Раскрыть результаты с пропусками?'))return;
  if(a==='reconnect'){location.reload();return}
  if(a==='create'||a==='demo'){await create(read('preferences',{}),a==='demo');return}
- if(a==='continue'){location.href='?room='+read('last')+'&host';return}
+ if(a==='continue'){location.href='?room='+read('last')+'&host'+(read('cloud:'+read('last'),false)?'&cloud=1':'');return}
  if(a==='goSettings'||a==='manual'||a==='adjust'||a==='bots'){panel=a==='goSettings'?'settings':a;settingsTab='';render();return}
  if(a==='close'){panel='';render();return}
  if(a==='musicTab'||a==='generalTab'){stopMusic();settingsTab=a==='musicTab'?'music':'';render();return}
