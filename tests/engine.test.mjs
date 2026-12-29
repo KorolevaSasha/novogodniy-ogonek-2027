@@ -13,7 +13,7 @@ test('Полный вечер, раскрытие и максимумы кажд
       const v=view(r,'host');
       if(v.phase==='ask'){
         questions++;
-        if(game===3)assert.equal(v.deadline,0);
+        assert.equal(v.deadline,0);
         assert.equal(v.answers,null);
         assert.equal(v.question.correct,undefined);
         for(let id=0;id<6;id++){
@@ -45,19 +45,23 @@ test('Полный вечер, раскрытие и максимумы кажд
   host('finish');host('final');assert.equal(r.screen,'final');
 });
 
-test('Черновики, таймер, перенос срока, пауза, ручная поправка и сброс',()=>{
+test('Правила, ответы без таймера, пауза, ручная поправка и сброс',()=>{
   const r=fresh(), host=(a,p)=>act(r,'host',a,p);
   host('start',{game:1});
   while(view(r,'host').index<23)host('skip');
-  const submit=(id,value)=>act(r,id,'answer',{token:r.token,value,submitted:false});
-  submit(0,['  ТЁплый   дом','снег','СНЕГ']);submit(1,['снег',' теплый дом ','']);
-  assert.equal(view(r,0).answered[0],false);
+  assert.equal(view(r,'host').phase,'intro');
+  assert.equal(view(r,'host').deadline,0);
+  host('next');
+  const submit=(id,value)=>act(r,id,'answer',{token:r.token,value,submitted:true});
+  submit(0,['  ТЁплый   дом','Цветы','ЦВЕТЫ']);
   r.games[1].log[23].deadline=Date.now()-1;
-  assert.throws(()=>submit(0,['','','']));
-  host('extend',{seconds:15});
-  host('pause');assert.throws(()=>submit(0,['','','']));host('resume');
-  const resumed=view(r,0).deadline;assert.ok(resumed>Date.now());
-  host('menu');host('start',{game:1});assert.ok(view(r,0).deadline>Date.now());
+  submit(1,['цветы',' теплый дом ','']);
+  assert.equal(view(r,0).answered[0],true);
+  assert.equal(view(r,1).answered[1],true);
+  assert.throws(()=>host('extend',{seconds:15}));
+  host('pause');assert.throws(()=>submit(0,['Дождь','','']));host('resume');
+  assert.equal(view(r,0).deadline,0);
+  host('menu');host('start',{game:1});assert.equal(view(r,0).deadline,0);
   host('reveal');assert.deepEqual(view(r,0).points,[2,0,0]);
   host('correct',{team:0,value:3});assert.equal(view(r,0).tables.family[0][2],3);
   host('resetQuestion');assert.deepEqual(view(r,0).tables.family[0],[0,0,0]);

@@ -12,3 +12,17 @@ main.lobby{display:block}.lobby>.lobby{display:grid;grid-template-columns: minma
 .sofa{margin:0 auto 10px;text-align:center}.sofa img{width:min(100%,660px);height:clamp(150px,37vh,320px);object-fit:contain;background:#fff;border-radius:12px}.sofa figcaption{font-size:clamp(20px,3vw,34px);font-weight:bold;color:var(--gold)}.sofa-options{text-align:center;font-size:clamp(16px,1.8vw,22px)}.phone .sofa img{height:clamp(125px,25vh,220px)}#joinName{width:100%;margin-bottom:14px}
 
 .team-voting{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 20px;font-size:clamp(14px,1.3vw,20px);color:var(--muted)}
+
+/* Festive winter background: decorative layer stays outside the controls. */
+body{background:radial-gradient(ellipse at 2% 5%,#315c89 0,transparent 47%),radial-gradient(ellipse at 98% 90%,#23546c 0,transparent 44%),radial-gradient(ellipse at 80% 6%,#72583b 0,transparent 34%),linear-gradient(135deg,#102b53,#081b38 80%);background-attachment:fixed}
+.festive-snow{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0;color:#e1f4ff}
+.festive-snow span{position:absolute;left:var(--x);top:var(--y);font-size:var(--size);line-height:1;transform:translate(-50%,-50%);opacity:.48;text-shadow:0 0 15px #8fceff80}
+.festive-snow span:nth-child(3n){color:#ffe0a6;opacity:.62;text-shadow:0 0 14px #ffe0a680}
+.stage{position:relative;z-index:1}
+.topbar{border-bottom:1px solid #e8c89066;background-image:radial-gradient(circle,#ffe8b5 0 1.5px,#ffe8b52e 2px 6px,transparent 7px);background-size:47px 12px;background-position:0 100%;background-repeat:repeat-x}
+.telepathy-rules{max-width:1000px;padding:clamp(20px,4vw,48px)}
+.telepathy-rules ol{margin:1rem 0 1.3rem;padding-left:1.55em;display:grid;gap:.7em;font-size:clamp(1rem,1.55vw,1.55rem)}
+.telepathy-rules button+button{margin-left:8px}
+.association-matches{border-top:1px solid #e5c78955;padding-top:.45em;color:var(--cream)}
+#assocStatus{min-height:1.5em;color:var(--cream);font-weight:600}
+@media(max-width:780px){.festive-snow span{font-size:calc(var(--size)*.72);opacity:.3}.telepathy-rules ol{gap:.65em}.phone body{background-attachment:scroll}}

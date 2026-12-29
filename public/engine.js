@@ -25,24 +25,23 @@ export function fresh(p={},demo=false){
  settings(r,p);return r;
 }
 const round=i=>i<12?0:i<23?1:2;
-const duration=(g,i)=>g===1&&i>=23?30000:0;
-const normalize=s=>s.trim().replace(/\s+/g,' ').toLowerCase().replace(/ё/g,'е');
-function matches(a,b){
- const set=new Set((a||[]).map(normalize).filter(Boolean));
- return [...new Set((b||[]).map(normalize))].filter(x=>set.has(x)).length;
+export const normalizeAssociation=s=>s.normalize('NFC').trim().replace(/\s+/g,' ').toLowerCase().replace(/ё/g,'е');
+export function matchingAssociations(a,b){
+ const set=new Set((a||[]).map(normalizeAssociation).filter(Boolean));
+ return [...new Set((b||[]).map(normalizeAssociation))].filter(x=>set.has(x));
 }
+const matches=(a,b)=>matchingAssociations(a,b).length;
 function enter(r,i){
- const g=r.games[r.game];g.index=i;r.token++; const ms=duration(r.game,i);
- if(!g.log[i])g.log[i]={phase:'ask',answers:ids.map(()=>null),submitted:ids.map(()=>false),points:[],deadline:ms?Date.now()+ms:0};
+ const g=r.games[r.game];g.index=i;r.token++;
+ if(!g.log[i])g.log[i]={phase:r.game===1&&i===23?'intro':'ask',answers:ids.map(()=>null),submitted:ids.map(()=>false),points:[],deadline:0};
  return g.log[i];
 }
 function submit(r,id,p){
  const g=r.games[r.game],q=g.log[g.index];
  check(r.screen==='game'&&!r.paused&&r.game!==2&&q.phase==='ask'&&p.token===r.token,'Приём ответов закрыт');
- check(r.game===3||!q.deadline||Date.now()<q.deadline,'Время вышло');
  if(r.game===3) check(r.captains.includes(id),'Отвечает капитан');
  const v=p.value;
- if(r.game===1&&g.index>=23)check(Array.isArray(v)&&v.length===3&&v.every(s=>typeof s==='string'&&s.length<=100),'Введите три ассоциации');
+ if(r.game===1&&g.index>=23)check(Array.isArray(v)&&v.length===3&&v.every(s=>typeof s==='string'&&s.length<=100)&&(p.submitted===false||v.some(x=>x.trim())),'Введите хотя бы одну ассоциацию');
  else if(r.game===0)check(votes(v).length>=1&&votes(v).length<=3&&new Set(votes(v)).size===votes(v).length&&votes(v).every(x=>int(x,6)),'Выберите от одного до трёх участников');
  else check(int(v,r.game===3&&g.index>=10?6:2),'Выберите вариант');
  q.answers[id]=Array.isArray(v)?[...v]:v;q.submitted[id]=p.submitted!==false;
@@ -57,7 +56,7 @@ function reveal(r,q,i){
 function pause(r,on){
  if(r.paused===on)return;
  const g=r.games[r.game],q=r.game===2?r.music:g.log[g.index];
- if(q){if(r.game===3){q.deadline=0;if(on)q.remaining=0;else delete q.remaining}
+ if(q){if(r.game!==2){q.deadline=0;if(on)q.remaining=0;else delete q.remaining}
  else if(on){q.remaining=q.deadline?Math.max(1,q.deadline-Date.now()):0;q.deadline=0}
  else {q.deadline=q.remaining?Date.now()+q.remaining:0;delete q.remaining}}
  r.paused=on;r.token++;
@@ -116,9 +115,10 @@ export function act(r,role,a,p={}){
   else fails('Недоступная команда');
   r.token++;return r;
  }
+ if(a==='next'&&q.phase==='intro'){q.phase='ask';q.deadline=0;r.token++;return r}
  if(a==='reveal'){if(q.phase==='result'&&r.game===0)q.phase='detail';else reveal(r,q,i)}
  else if(a==='correct'){check(r.game!==0&&q.points.length&&int(p.team,q.points.length)&&int(p.value,r.game===1&&i>=23?4:2));q.points[p.team]=p.value}
- else if(a==='extend'){check(r.game!==3&&q.phase==='ask'&&q.deadline&&Number.isFinite(p.seconds)&&p.seconds>0&&p.seconds<=600);q.deadline=Math.max(Date.now(),q.deadline)+p.seconds*1000}
+ else if(a==='extend')fails('Этот конкурс проходит без таймера')
  else if(a==='resetQuestion'){delete g.log[i];enter(r,i)}
  else if(a==='back'){check(i>0||q.phase==='round');if(q.phase==='round')q.phase='result';else enter(r,i-1)}
  else if(a==='skip'||a==='next'){
@@ -142,9 +142,9 @@ function question(r,i,role,shown){
  return {text:catalog[2],options:[],round:0};
 }
 export function view(r,role){
- const g=r.games[r.game],i=g.index,q=g.log[i],shown=q&&q.phase!=='ask';
+ const g=r.games[r.game],i=g.index,q=g.log[i],shown=q&&['result','detail','round'].includes(q.phase);
  const tables={family:teams.map(()=>[0,0,0]),music:teams.map(t=>r.music.played.filter(x=>x.pair===t).reduce((sum,x)=>sum+x.points,0)),history:[0,0]};
  for(const [key,row] of Object.entries(r.games[1].log))row.points.forEach((v,t)=>tables.family[t][round(Number(key))]+=v);
  for(const row of Object.values(r.games[3].log))row.points.forEach((v,t)=>tables.history[t]+=v);
- return {names:[...r.names],pairs:r.pairs.map((n,t)=>n||r.names.slice(2*t,2*t+2).join(' и ')),pairOverrides:[...r.pairs],captains:[...r.captains],demo:r.demo,screen:r.screen,game:r.game,status:r.games.map(x=>x.status),index:i,phase:q?.phase||'ask',paused:r.paused,deadline:r.game===3?0:q?.deadline||0,token:r.token,question:question(r,i,role,shown),mine:int(role,6)?q?.answers[role]??null:null,answered:q?.submitted||ids.map(()=>false),answers:shown&&(r.game!==0||q.phase==='detail')?q.answers:null,points:shown?q.points:[],tables,music:structuredClone(r.music)};
+ return {names:[...r.names],pairs:r.pairs.map((n,t)=>n||r.names.slice(2*t,2*t+2).join(' и ')),pairOverrides:[...r.pairs],captains:[...r.captains],demo:r.demo,screen:r.screen,game:r.game,status:r.games.map(x=>x.status),index:i,phase:q?.phase||'ask',paused:r.paused,deadline:0,token:r.token,question:question(r,i,role,shown),mine:int(role,6)?q?.answers[role]??null:null,answered:q?.submitted||ids.map(()=>false),answers:shown&&(r.game!==0||q.phase==='detail')?q.answers:null,points:shown?q.points:[],tables,music:structuredClone(r.music)};
 }

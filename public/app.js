@@ -1,4 +1,4 @@
-import {catalog,fresh,view,defaultNames} from './engine.js';
+import {catalog,fresh,view,defaultNames,normalizeAssociation,matchingAssociations} from './engine.js';
 import {read,save,params,code,host,demo,create,joinURL,connect} from './network.js';
 import {musicBoard,musicSettings,stopMusic,exportMusic,importMusic,songs} from './music.js';
 const $=q=>document.querySelector(q),app=$('#app');
@@ -7,7 +7,7 @@ const btn=(a,t,attrs='',cls='secondary')=>'<button type="button" class="'+cls+'"
 const primary=(a,t,attrs='')=>btn(a,t,attrs,'primary');
 const head=(k,h)=>'<p class="eyebrow">'+esc(k)+'</p><h1>'+esc(h)+'</h1>';
 const teams=['Девушки','Мужчины'],rounds=['Я тебя знаю','На одной волне','Семейная телепатия'];
-let s,dispatch,panel='',signature='',busy=false,settingsTab='',draft=[],draftKey='',noticeTimer,clockId;
+let s,dispatch,panel='',signature='',busy=false,settingsTab='',draft=[],draftKey='',assocPending=false,noticeTimer,clockId;
 function notice(t){$('#notice').textContent=t;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('#notice').textContent='',5800)}
 const status=t=>{$('#status').textContent=!host&&s?.me!=null?s.names[s.me]+' · '+t:t};
 const home=!code&&!demo;
@@ -27,20 +27,21 @@ function historical(){if(s.index>=10)return '<figure class="sofa"><img src="asse
 function results(){const q=s.question,ans=s.answers||[];
 if(s.game===0){const max=Math.max(...s.points),win=s.points.indexOf(6);return (win>=0?'<h2 class="unanimous">ЕДИНОГЛАСНО! <small>Даже '+(win%2?'сам признался':'сама призналась')+'!</small></h2>':'')+'<div class="votes">'+s.names.map((n,i)=>'<div class="vote '+(max>0&&s.points[i]===max?'winner':'')+'"><span>'+esc(n)+'</span><i style="width:'+100*(s.points[i]||0)/6+'%"></i><b>'+(s.points[i]||0)+'</b></div>').join('')+'</div>'+(s.phase==='detail'?'<div class="ballots">'+ans.map((a,i)=>'<span>'+esc(s.names[i])+' → '+esc(selectedVotes(a).map(i=>s.names[i]).join(', ')||'Пропуск')+'</span>').join('')+'</div>':'')}
 if(s.game===3)return '<p>'+esc(q.fact||'')+'</p><div class="ballots">'+s.captains.map((id,i)=>'<span>'+teams[i]+' · '+esc(q.options[ans[id]]||'Пропуск')+' · +'+s.points[i]+'</span>').join('')+'</div>';
-const norm=v=>v.trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ');
-return '<div class="grid results">'+s.pairs.map((n,i)=>'<div class="panel"><h3>'+esc(n)+' · +'+s.points[i]+'</h3>'+[2*i,2*i+1].map(id=>'<p><b>'+esc(s.names[id])+'</b><br>'+ (Array.isArray(ans[id])?ans[id].filter(Boolean).map(w=>'<span class="'+((ans[id^1]||[]).some(v=>norm(v)===norm(w))?'matched':'')+'">'+esc(w)+'</span>').join(' · '):esc(q.options[ans[id]]||'Пропуск'))+'</p>').join('')+'</div>').join('')+'</div>'}
+const norm=normalizeAssociation;
+return '<div class="grid results">'+s.pairs.map((n,i)=>'<div class="panel"><h3>'+esc(n)+' · +'+s.points[i]+'</h3>'+[2*i,2*i+1].map(id=>'<p><b>'+esc(s.names[id])+'</b><br>'+ (Array.isArray(ans[id])?ans[id].filter(Boolean).map(w=>'<span class="'+((ans[id^1]||[]).some(v=>norm(v)===norm(w))?'matched':'')+'">'+esc(w)+'</span>').join(' · '):esc(q.options[ans[id]]||'Пропуск'))+'</p>').join('')+(q.round===2?'<p class="association-matches">Совпадения: '+esc(matchingAssociations(ans[2*i],ans[2*i+1]).join(', ')||'нет')+'</p>':'')+'</div>').join('')+'</div>'}
 function controls(){const normal=s.game!==2,ask=s.phase==='ask';return '<div class="toolbar">'+(normal?(ask?primary('reveal','Показать результаты'):primary('next',s.game===0&&s.phase==='result'?'Кто за кого?':'Далее')):'')+btn('pause','Пауза')+btn('menu','В меню')+'<details><summary>Управление</summary><div>'+ (normal?btn('back','Назад',s.index===0?'disabled':'')+btn('skip','Пропустить')+btn('resetQuestion','Сбросить вопрос'):'')+(s.deadline?btn('extend','Добавить 15 секунд'):'')+(normal&&s.game!==0&&s.phase==='result'?btn('adjust','Исправить баллы'):'')+(demo&&normal&&ask?btn('bots','Ответы игроков'):'')+btn('finish','Завершить конкурс')+'</div></details></div>'}
 function question(){if(s.paused)return head(catalog[s.game],'Пауза')+(host?primary('resume','Продолжить'):'<p>Эфир скоро продолжится.</p>');
 if(s.game===2)return '<div id="music"></div>'+(host?controls():'');
+if(s.game===1&&s.phase==='intro')return '<section class="panel telepathy-rules">'+head('Раунд 3','Семейная телепатия')+'<ol><li>На экране появится слово.</li><li>Каждый супруг независимо запишет три первые ассоциации и нажмёт «Отправить».</li><li>За каждое одинаковое слово пара получает 1 балл, максимум 3 за вопрос. Порядок слов и регистр букв не имеют значения.</li><li>Время не ограничено. Ведущая раскрывает ответы, когда все готовы.</li></ol>'+(host?primary('next','Начать раунд')+btn('menu','В меню'):'<p>Ожидаем начало раунда.</p>')+'</section>';
 if(s.phase==='round')return head(s.game===3?'Что было раньше?':rounds[s.question.round],s.game===3?'Следующий конкурс — Угадай, какой ты диван':'Итоги раунда')+scores()+(host?controls():'');
 const q=s.question,ask=s.phase==='ask',eligible=s.game!==3||s.captains.includes(s.me),assoc=s.game===1&&q.round===2;
-let html=head((s.game===1?rounds[q.round]:s.game===3?(s.index<10?'Что было раньше?':'Угадай, какой ты диван'):catalog[s.game])+' · '+(s.game===3&&s.index>=10?s.index-9:s.index+1)+' / '+(s.game===3&&s.index>=10?6:[15,29,songs.length,10][s.game]),host?q.text:q.roleText||q.text);
+let html=head((s.game===1?rounds[q.round]:s.game===3?(s.index<10?'Что было раньше?':'Угадай, какой ты диван'):catalog[s.game])+' · '+(s.game===1&&assoc?s.index-22:s.game===3&&s.index>=10?s.index-9:s.index+1)+' / '+(s.game===1&&assoc?6:s.game===3&&s.index>=10?6:[15,29,songs.length,10][s.game]),host?q.text:q.roleText||q.text);
 if(s.game===3&&(host||!ask||s.index>=10))html+=historical();
 if(ask){
 if(s.deadline)html+='<p class="timer" data-deadline="'+s.deadline+'"></p>';
-if(host){if(s.game===3&&s.index>=10)html+='<p class="sofa-options">'+q.options.map(esc).join(' · ')+'</p>';if(s.game===1&&!assoc)html+='<div class="options">'+q.options.map(o=>'<div class="panel">'+esc(o)+'</div>').join('')+'</div>';html+='<p class="count">Ответили '+(s.game===3?s.captains.filter(id=>s.answered[id]).length:s.answered.filter(Boolean).length)+' из '+(s.game===3?2:6)+'</p>';if(s.game===3)html+='<div class="team-voting">'+s.captains.map((id,i)=>'<span>'+teams[i]+' · '+esc(s.names[id])+' · '+(s.answered[id]?'Ответ принят':'Обсуждают')+'</span>').join('')+'</div>'}
+if(host){if(s.game===3&&s.index>=10)html+='<p class="sofa-options">'+q.options.map(esc).join(' · ')+'</p>';if(s.game===1&&!assoc)html+='<div class="options">'+q.options.map(o=>'<div class="panel">'+esc(o)+'</div>').join('')+'</div>';html+='<p class="count">Ответили '+(s.game===3?s.captains.filter(id=>s.answered[id]).length:s.answered.filter(Boolean).length)+' из '+(s.game===3?2:6)+'</p>';if(assoc)html+='<div class="team-voting">'+s.names.map((n,i)=>'<span>'+esc(n)+' · '+(s.answered[i]?'Ответ принят':'Ожидаем')+'</span>').join('')+'</div>';if(s.game===3)html+='<div class="team-voting">'+s.captains.map((id,i)=>'<span>'+teams[i]+' · '+esc(s.names[id])+' · '+(s.answered[id]?'Ответ принят':'Обсуждают')+'</span>').join('')+'</div>'}
 else if(!eligible)html+='<p>Совещайтесь с командой. Отвечает '+esc(s.names[s.captains[s.me%2]])+'.</p><p>'+ (s.answered[s.captains[s.me%2]]?'Команда ответила':'Ожидаем ответ капитана')+'</p>';
-else{if(s.game===3)html+='<p>Вы капитан команды «'+teams[s.me%2]+'». Обсудите вопрос и отправьте общий ответ.</p>';if(assoc){if(draftKey!==s.token){draftKey=s.token;draft=Array.isArray(s.mine)?[...s.mine]:['','','']}html+='<form id="assoc">'+draft.map((v,i)=>'<label>Ассоциация '+(i+1)+'<input maxlength="100" data-field="'+i+'" value="'+esc(v)+'"></label>').join('')+primary('submitAssoc','Отправить')+'</form>'}else html+=options();html+='<p role="status">'+(s.answered[s.me]?'Ответ принят. Можно изменить до раскрытия.':'Выберите ответ'+(assoc?' или заполните поля':'')+'.')+'</p>'}
+else{if(s.game===3)html+='<p>Вы капитан команды «'+teams[s.me%2]+'». Обсудите вопрос и отправьте общий ответ.</p>';if(assoc){if(draftKey!==s.token){draftKey=s.token;draft=read('assoc:'+code+':'+s.token,Array.isArray(s.mine)?[...s.mine]:['','','']);assocPending=false}html+='<form id="assoc">'+draft.map((v,i)=>'<label>Ассоциация '+(i+1)+'<input maxlength="100" data-field="'+i+'" value="'+esc(v)+'"></label>').join('')+primary('submitAssoc','Отправить')+'</form><p id="assocStatus" role="status">'+associationStatus()+'</p>'}else{html+=options();html+='<p role="status">'+(s.answered[s.me]?'Ответ принят. Можно изменить до раскрытия.':'Выберите ответ.')+'</p>'}}
 }else html+=results();
 return '<section class="question">'+html+'</section>'+(host?controls():'')}
 function player(){if(s.me===null)return head('Комната '+code,'Выберите своё имя')+'<div class="options">'+s.names.map((n,i)=>btn('join',n,'data-player="'+i+'" '+(s.occupied[i]?'disabled':''))).join('')+'</div>';
@@ -56,7 +57,7 @@ function render(){
  const timer=$('[data-deadline]');if(timer){const draw=()=>{const left=Math.max(0,Math.ceil((s.deadline-Date.now())/1000));timer.textContent=left?left+' сек.':'Время вышло';app.querySelectorAll('[data-act=answer],#assoc input,[data-act=submitAssoc]').forEach(x=>x.disabled=!left)};draw();clockId=setInterval(draw,200)}
 }
 function stopIfLeaving(){if(panel||!s||s.game!==2||s.screen!=='game'||s.paused)stopMusic()}
-function update(next){const sig=JSON.stringify(next);if(s&&next.seq<s.seq)return;s=next;if(signature===sig)return;signature=sig;if(!panel){if(document.activeElement?.matches('#assoc input')&&s.phase==='ask'&&!s.paused&&draftKey===s.token)return;render()}}
+function update(next){const sig=JSON.stringify(next);if(s&&next.seq<s.seq)return;s=next;if(signature===sig)return;signature=sig;if(!panel){if($('#assoc')&&s.phase==='ask'&&!s.paused&&draftKey===s.token){updateAssociationStatus();return}render()}}
 async function run(a,p={}){await dispatch(a,{...p,token:s?.token})}
 function aux(){
  if(panel==='ledger'){
@@ -76,12 +77,30 @@ function drawSettings(){const r=settings();app.innerHTML=head('Пульт вед
 }
 function pref(){return {names:[...app.querySelectorAll('[data-name]')].map(e=>e.value.trim()),pairs:[...app.querySelectorAll('[data-pair]')].map(e=>e.value.trim()),captains:[...app.querySelectorAll('[data-cap]')].map(e=>+e.value)}}
 async function setPref(p){fresh(p);if(s)await run('settings',p);save('preferences',{...p,nameVersion:2})}
-app.addEventListener('submit',async e=>{e.preventDefault();if(e.target.id==='manual'){location.href='?room='+encodeURIComponent(e.target.elements.code.value)}else if(e.target.id==='assoc')await run('answer',{value:draft,submitted:true})});
-app.addEventListener('input',e=>{if(e.target.matches('[data-field]')){draft[+e.target.dataset.field]=e.target.value;run('answer',{value:[...draft],submitted:false}).catch(e=>notice(e.message))}});
+function associationStatus(){
+ const accepted=s?.answered?.[s.me]&&Array.isArray(s.mine)&&JSON.stringify(s.mine)===JSON.stringify(draft);
+ if(accepted){assocPending=false;return 'Ответ принят ✓'}
+ return assocPending?'Отправляем ответ… Дождитесь подтверждения.':'Заполните ассоциации и нажмите «Отправить».';
+}
+function updateAssociationStatus(){const text=$('#assocStatus');if(text)text.textContent=associationStatus()}
+function saveAssociationDraft(){save('assoc:'+code+':'+s.token,[...draft])}
+async function submitAssociation(){
+ const fields=[...app.querySelectorAll('#assoc [data-field]')];
+ if(fields.length!==3)return;
+ draft=fields.map(input=>input.value.trim());saveAssociationDraft();
+ if(!draft.some(Boolean)){notice('Введите хотя бы одну ассоциацию');return}
+ assocPending=true;updateAssociationStatus();
+ try{await run('answer',{value:[...draft],submitted:true});updateAssociationStatus()}
+ catch(err){assocPending=false;updateAssociationStatus();notice(err.message)}
+}
+app.addEventListener('submit',async e=>{e.preventDefault();if(e.target.id==='manual'){location.href='?room='+encodeURIComponent(e.target.elements.code.value)}else if(e.target.id==='assoc')await submitAssociation()});
+app.addEventListener('input',e=>{if(e.target.matches('[data-field]')){draft[+e.target.dataset.field]=e.target.value;assocPending=false;saveAssociationDraft();updateAssociationStatus()}});
 app.addEventListener('change',async e=>{if(e.target.id==='importfile')try{const d=JSON.parse(await e.target.files[0].text());if(d.format!==1)throw Error('Неверный формат');fresh(d.settings);if(confirm('Заменить настройки из файла?')){importMusic(d.music);await setPref(d.settings);render()}}catch(err){notice(err.message)}});
 app.addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]');if(!b||busy)return;busy=true;const a=b.dataset.act,p=b.dataset;
  try{
+ if(a==='submitAssoc'){await submitAssociation();return}
+ if(a==='reveal'&&s.game===1&&s.question.round===2&&s.phase==='ask'&&!s.answered.every(Boolean)&&!confirm('Не все участники отправили ответы. Раскрыть результаты с пропусками?'))return;
  if(a==='reconnect'){location.reload();return}
  if(a==='create'||a==='demo'){await create(read('preferences',{}),a==='demo');return}
  if(a==='continue'){location.href='?room='+read('last')+'&host';return}

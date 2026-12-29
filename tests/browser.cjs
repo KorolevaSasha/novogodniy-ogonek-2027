@@ -85,15 +85,22 @@ fs.mkdirSync(output,{recursive:true});
     const s=await state();
     if(s.phase==='ask'){
       if(s.index===23){
-        const boxes=players[0].locator('input[type="text"], input:not([type])');
-        await boxes.nth(0).fill('Снег');await boxes.nth(1).fill('  Ёлка');await boxes.nth(2).fill('снег');
-        const spouse=players[1].locator('input[type="text"], input:not([type])');
-        await spouse.nth(0).fill('елка');await spouse.nth(1).fill(' снег ');await spouse.nth(2).fill('праздник');
-        await new Promise(resolve=>setTimeout(resolve,1500));
+        const words=[['Снег','  Цветы','снег'],['цветы',' снег ','праздник'],['Дом','Окно','Стол'],['Ночь','Река','Море'],['Зима','Рыба','Лес'],['Песок','Лето','Вода']];
+        assert.equal(await host.locator('.timer').count(),0);
+        await Promise.all(players.map(async(p,i)=>{
+          const boxes=p.locator('#assoc input');
+          await boxes.nth(0).fill(words[i][0]);await boxes.nth(1).fill(words[i][1]);await boxes.nth(2).fill(words[i][2]);
+        }));
+        assert.equal((await state()).answered.filter(Boolean).length,0);
+        await players[1].reload();
+        await players[1].locator('#assoc input').nth(0).waitFor();
+        assert.equal(await players[1].locator('#assoc input').nth(0).inputValue(),'цветы');
+        await Promise.all(players.map(async p=>{await click(p,'submitAssoc');await p.getByText('Ответ принят ✓').waitFor()}));
+        await until(async()=>(await state()).answered.every(Boolean));
       }
       await click(host,'reveal');
-      if(s.index===23)assert.equal((await state()).points[0],2);
-    }else await click(host,'next');
+      if(s.index===23){assert.equal((await state()).points[0],2);await capture(host,'14-matches');}
+    }else{if(s.phase==='intro')await capture(host,'13-telepathy-rules');await click(host,'next');}
   }
   await click(host,'menu');await start(2);await capture(host,'08-music');
   assert.equal(await host.locator('.mu-tile').count(),56);
