@@ -1,4 +1,4 @@
-import {catalog,fresh,view} from './engine.js';
+import {catalog,fresh,view,defaultNames} from './engine.js';
 import {read,save,params,code,host,demo,create,joinURL,connect} from './network.js';
 import {musicBoard,musicSettings,stopMusic,exportMusic,importMusic,songs} from './music.js';
 const $=q=>document.querySelector(q),app=$('#app');
@@ -12,10 +12,11 @@ function notice(t){$('#notice').textContent=t;clearTimeout(noticeTimer);noticeTi
 const status=t=>{$('#status').textContent=!host&&s?.me!=null?s.names[s.me]+' · '+t:t};
 const home=!code&&!demo;
 const selectedVotes=v=>Array.isArray(v)?v:v==null?[]:[v];
-let joinName='';
+const storedPreferences=read('preferences',{});
+if(storedPreferences.nameVersion!==2){save('preferences',{...storedPreferences,names:[...defaultNames],pairs:['','',''],captains:[0,1],nameVersion:2});}
 function welcome(){return '<section class="hero"><div>'+head('Семейный праздничный эфир','Новогодний огонёк')+'<p class="year">2027</p><div class="hero-actions">'+primary('create','Начать игру')+btn('continue','Продолжить игру',read('last')?'':'disabled')+btn('goSettings','Настройки')+'</div><div class="subactions">'+btn('manual','Войти по коду')+btn('demo','Репетиция')+'</div></div></section>'}
 function qr(){const url=joinURL(),q=qrcode(0,'M');q.addData(url);q.make();return '<div class="invite"><img class="qr" src="'+q.createDataURL(6,24)+'" alt="QR-код для входа в комнату"><p>Код комнаты <strong>'+esc(code)+'</strong></p><a href="'+esc(url)+'" target="_blank" rel="noopener">Ссылка для телефона</a></div>'}
-function lobby(){return head(demo?'Репетиция':'Подключение','Собираемся за столом')+'<div class="lobby">'+(demo?'<div class="panel"><h2>Пробный эфир</h2><p>Пять виртуальных участников играют вместе с Сашей. Ответы можно менять на пульте репетиции.</p></div>':qr())+'<div class="panel"><p class="count">В комнате '+s.online.filter(Boolean).length+' / 6</p>'+s.names.map((n,i)=>'<div class="profile"><b>'+esc(s.occupied[i]?n:'Пара '+(Math.floor(i/2)+1)+' · '+(i%2?'мужчина':'девушка'))+'</b><span>'+ (s.online[i]?'На связи':s.occupied[i]?'Переподключение':'Ожидаем')+'</span></div>').join('')+'</div></div><div class="toolbar">'+primary('menu','Начать эфир')+btn('goSettings','Настройки')+'</div>'}
+function lobby(){return head(demo?'Репетиция':'Подключение','Собираемся за столом')+'<div class="lobby">'+(demo?'<div class="panel"><h2>Пробный эфир</h2><p>Пять виртуальных участников играют вместе с Сашей. Ответы можно менять на пульте репетиции.</p></div>':qr())+'<div class="panel"><p class="count">В комнате '+s.online.filter(Boolean).length+' / 6</p>'+s.names.map((n,i)=>'<div class="profile"><b>'+esc(n)+'</b><span>'+ (s.online[i]?'На связи':s.occupied[i]?'Переподключение':'Ожидаем')+'</span></div>').join('')+'</div></div><div class="toolbar">'+primary('menu','Начать эфир')+btn('goSettings','Настройки')+'</div>'}
 function menu(){return head('Программа вечера','Выберите конкурс')+'<div class="cards">'+catalog.map((n,i)=>'<button data-act="start" data-game="'+i+'" class="game-card"><img src="assets/menu-'+i+'.webp" alt=""><span>'+esc(n)+'</span>'+(i===3?'<small>Что было раньше? · Угадай, какой ты диван</small>':'')+'<small>'+({new:'Не начат',active:'В процессе',done:'Завершён'}[s.status[i]])+'</small></button>').join('')+'</div><div class="toolbar">'+btn('goSettings','Настройки')+(s.status.every(v=>v==='done')?primary('final','Завершить вечер'):'')+'</div>'}
 function scores(){const vals=s.game===1?s.tables.family.map(r=>r.reduce((a,b)=>a+b,0)):s.game===2?s.tables.music:s.tables.history;
 return '<div class="grid results">'+vals.map((v,i)=>'<article class="panel score"><p>'+esc(s.game===3?teams[i]:s.pairs[i])+'</p><strong>'+v+(s.game===1?' / 41':'')+'</strong><p>'+ (1+vals.filter(x=>x>v).length)+' место</p>'+(s.game===1?'<small>'+s.tables.family[i].map((x,j)=>esc(rounds[j])+' · '+x).join('<br>')+'</small>':'')+'</article>').join('')+'</div>'}
@@ -42,7 +43,7 @@ else if(!eligible)html+='<p>Совещайтесь с командой. Отве
 else{if(s.game===3)html+='<p>Вы капитан команды «'+teams[s.me%2]+'». Обсудите вопрос и отправьте общий ответ.</p>';if(assoc){if(draftKey!==s.token){draftKey=s.token;draft=Array.isArray(s.mine)?[...s.mine]:['','','']}html+='<form id="assoc">'+draft.map((v,i)=>'<label>Ассоциация '+(i+1)+'<input maxlength="100" data-field="'+i+'" value="'+esc(v)+'"></label>').join('')+primary('submitAssoc','Отправить')+'</form>'}else html+=options();html+='<p role="status">'+(s.answered[s.me]?'Ответ принят. Можно изменить до раскрытия.':'Выберите ответ'+(assoc?' или заполните поля':'')+'.')+'</p>'}
 }else html+=results();
 return '<section class="question">'+html+'</section>'+(host?controls():'')}
-function player(){if(s.me===null)return head('Комната '+code,'Как вас зовут?')+'<label>Ваше имя<input id="joinName" autocomplete="given-name" maxlength="40" value="'+esc(joinName)+'" placeholder="Введите имя"></label><p>Выберите свою семейную пару и команду. Супруги выбирают один номер пары.</p><div class="options">'+s.names.map((n,i)=>btn('join','Пара '+(Math.floor(i/2)+1)+' · '+(i%2?'мужчина':'девушка')+(s.occupied[i]?' · '+n:''),'data-player="'+i+'" '+(s.occupied[i]?'disabled':''))).join('')+'</div>';
+function player(){if(s.me===null)return head('Комната '+code,'Выберите своё имя')+'<div class="options">'+s.names.map((n,i)=>btn('join',n,'data-player="'+i+'" '+(s.occupied[i]?'disabled':''))).join('')+'</div>';
 if(s.screen==='game')return question();if(s.screen==='done')return done();return head(s.names[s.me],s.screen==='lobby'?'Вы в комнате':'Ждём следующий конкурс')+'<p>Когда ведущая начнёт конкурс, вопрос появится здесь.</p>'}
 function finale(){return '<section class="finale">'+head('Новогодний огонёк','С Новым 2027 годом!')+'<p>Пусть в новом году будет ещё больше поводов собираться вместе!</p>'+Array.from({length:36},(_,i)=>'<i style="--i:'+i+'"></i>').join('')+(host?btn('menu','В меню'):'')+'</section>'}
 function render(){
@@ -55,7 +56,7 @@ function render(){
  const timer=$('[data-deadline]');if(timer){const draw=()=>{const left=Math.max(0,Math.ceil((s.deadline-Date.now())/1000));timer.textContent=left?left+' сек.':'Время вышло';app.querySelectorAll('[data-act=answer],#assoc input,[data-act=submitAssoc]').forEach(x=>x.disabled=!left)};draw();clockId=setInterval(draw,200)}
 }
 function stopIfLeaving(){if(panel||!s||s.game!==2||s.screen!=='game'||s.paused)stopMusic()}
-function update(next){const sig=JSON.stringify(next);if(s&&next.seq<s.seq)return;s=next;if(signature===sig)return;signature=sig;if(!panel){if(document.activeElement?.matches('#joinName')&&s.me===null)return;if(document.activeElement?.matches('#assoc input')&&s.phase==='ask'&&!s.paused&&draftKey===s.token)return;render()}}
+function update(next){const sig=JSON.stringify(next);if(s&&next.seq<s.seq)return;s=next;if(signature===sig)return;signature=sig;if(!panel){if(document.activeElement?.matches('#assoc input')&&s.phase==='ask'&&!s.paused&&draftKey===s.token)return;render()}}
 async function run(a,p={}){await dispatch(a,{...p,token:s?.token})}
 function aux(){
  if(panel==='ledger'){
@@ -74,9 +75,9 @@ function drawSettings(){const r=settings();app.innerHTML=head('Пульт вед
  $('#config').innerHTML='<div class="grid">'+r.pairs.map((n,i)=>'<div class="panel">'+[i*2,i*2+1].map(j=>'<label>Игрок '+(j+1)+'<input data-name="'+j+'" value="'+esc(r.names[j])+'" maxlength="40"></label>'+(s?.occupied[j]?btn('release','Освободить профиль','data-player="'+j+'"'):'')).join('')+'<label>Название пары<input data-pair="'+i+'" maxlength="60" placeholder="'+esc(n)+'" value="'+esc(r.pairOverrides[i])+'"></label></div>').join('')+'</div><div class="toolbar">'+teams.map((n,t)=>'<label>Капитан · '+n+'<select data-cap="'+t+'">'+r.names.map((v,i)=>i%2===t?'<option value="'+i+'" '+(r.captains[t]===i?'selected':'')+'>'+esc(v)+'</option>':'').join('')+'</select></label>').join('')+primary('saveSettings','Сохранить')+'</div><div class="toolbar">'+btn('export','Экспорт настроек')+btn('import','Импорт настроек')+'<input type="file" id="importfile" accept=".json" hidden>'+btn('demo','Репетиция')+btn('create','Новая комната')+'</div>'+(s?'<details><summary>Сброс результатов</summary>'+catalog.map((n,i)=>btn('resetGame',n,'data-game="'+i+'"')).join('')+btn('resetAll','Сбросить всю игру')+'</details>':'');
 }
 function pref(){return {names:[...app.querySelectorAll('[data-name]')].map(e=>e.value.trim()),pairs:[...app.querySelectorAll('[data-pair]')].map(e=>e.value.trim()),captains:[...app.querySelectorAll('[data-cap]')].map(e=>+e.value)}}
-async function setPref(p){fresh(p);if(s)await run('settings',p);save('preferences',p)}
+async function setPref(p){fresh(p);if(s)await run('settings',p);save('preferences',{...p,nameVersion:2})}
 app.addEventListener('submit',async e=>{e.preventDefault();if(e.target.id==='manual'){location.href='?room='+encodeURIComponent(e.target.elements.code.value)}else if(e.target.id==='assoc')await run('answer',{value:draft,submitted:true})});
-app.addEventListener('input',e=>{if(e.target.id==='joinName')joinName=e.target.value;if(e.target.matches('[data-field]')){draft[+e.target.dataset.field]=e.target.value;run('answer',{value:[...draft],submitted:false}).catch(e=>notice(e.message))}});
+app.addEventListener('input',e=>{if(e.target.matches('[data-field]')){draft[+e.target.dataset.field]=e.target.value;run('answer',{value:[...draft],submitted:false}).catch(e=>notice(e.message))}});
 app.addEventListener('change',async e=>{if(e.target.id==='importfile')try{const d=JSON.parse(await e.target.files[0].text());if(d.format!==1)throw Error('Неверный формат');fresh(d.settings);if(confirm('Заменить настройки из файла?')){importMusic(d.music);await setPref(d.settings);render()}}catch(err){notice(err.message)}});
 app.addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]');if(!b||busy)return;busy=true;const a=b.dataset.act,p=b.dataset;
@@ -94,7 +95,7 @@ app.addEventListener('click',async e=>{
  if(['finish','resetGame','resetAll','resetQuestion','release'].includes(a)&&!confirm(({finish:'Завершить конкурс сейчас?',resetGame:'Сбросить все ответы и баллы этого конкурса?',resetAll:'Сбросить весь вечер?',resetQuestion:'Очистить ответы и баллы этого вопроса?',release:'Освободить выбранный профиль?'})[a]))return;
  if(a==='savePoints'){for(const input of app.querySelectorAll('[data-team]'))await run('correct',{team:+input.dataset.team,value:+input.value});panel='';render();return}
  if(a==='botAnswer'||a==='fill'){await run(a==='fill'?'demoFill':'demoAnswer',a==='fill'?{mode:p.mode}:{player:+$('#bot').value,value:$('#botValue')?+$('#botValue').value:$('#botWords').value.split(',').concat('','','').slice(0,3)});panel='';render();return}
- if(a==='join'){if(!joinName.trim()){notice('Введите своё имя');$('#joinName')?.focus();return}await run('join',{player:+p.player,name:joinName.trim()});return}
+ 
  if(a==='answer'&&s.game===0){const chosen=selectedVotes(s.mine),id=+p.value;const next=chosen.includes(id)?chosen.filter(x=>x!==id):[...chosen,id];if(next.length>3){notice('Можно выбрать максимум троих');return}if(!next.length){notice('Выберите хотя бы одного участника');return}await run('answer',{value:next});return}
  const payload=a==='start' ||a==='resetGame'?{game:+p.game}:a==='join'||a==='release'?{player:+p.player}:a==='answer'?{value:+p.value}:a==='submitAssoc'?{value:[...draft],submitted:true}:a==='extend'?{seconds:15}:{};
  await run(a==='submitAssoc'?'answer':a,payload);

@@ -68,7 +68,7 @@ export function connect(update,status,notice){
         saveStore();report()
       }else accept(await api('room',{...localBody(),command:a,payload:p,actionId:uid(),seq:state.seq}));
     }else{
-      pending=a==='join'?{type:'join',player:p.player,name:p.name,n:msgSeq()}:{type:'answer',payload:p,n:msgSeq()};save('pending:'+code,pending);
+      pending=a==='join'?{type:'join',player:p.player,n:msgSeq()}:{type:'answer',payload:p,n:msgSeq()};save('pending:'+code,pending);
       if(info?.local)await poll();else send();
     }
   }

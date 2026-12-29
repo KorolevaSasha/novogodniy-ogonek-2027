@@ -44,7 +44,7 @@ fs.mkdirSync(output,{recursive:true});
   target.host=new URL(base).host;
   const players=await Promise.all(Array.from({length:6},async(_,i)=>{
    const p=await tab(i%2?390:360,i%2?844:800,true);
-   await p.goto(target.href);await p.locator("#joinName").fill("Игрок "+(i+1));await p.locator('[data-act="join"][data-player="'+i+'"]').click();
+   await p.goto(target.href);await p.locator('[data-act="join"][data-player="'+i+'"]').click();
    await p.locator('[data-act="join"]').first().waitFor({state:'detached'});return p;
   }));
   async function state(){return host.evaluate(async code=>{

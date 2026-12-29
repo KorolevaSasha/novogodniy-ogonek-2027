@@ -48,10 +48,10 @@ async function main(){
     const scan=await device(),manual=await device();
     await scan.goto(invite);await manual.goto(url);
     await manual.locator('[data-act=manual]').click();await manual.locator('[name=code]').fill(code);await manual.locator('#manual button').click();
-    await scan.locator('#joinName').fill('Игрок 1');await manual.locator('#joinName').fill('Игрок 2');
+    
     await Promise.all([scan.locator('[data-act=join][data-player="0"]').click(),manual.locator('[data-act=join][data-player="1"]').click()]);
     const guests=[scan,manual,...await Promise.all(Array.from({length:4},async(_,i)=>{
-      const p=await device();await p.goto(invite);await p.locator('#joinName').fill('Игрок '+(i+3));await p.locator('[data-act=join][data-player="'+(i+2)+'"]').click();return p;
+      const p=await device();await p.goto(invite);await p.locator('[data-act=join][data-player="'+(i+2)+'"]').click();return p;
     }))];
     await host.getByText('В комнате 6 / 6').waitFor();
     await host.locator('[data-act=menu]').click();await host.locator('[data-act=start][data-game="0"]').click();

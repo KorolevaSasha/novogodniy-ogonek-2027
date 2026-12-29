@@ -90,6 +90,7 @@ test('Шесть профилей, независимый ноутбук, пов
 
 test('Три голоса, уникальность и собственные имена',()=>{
  const r=fresh();act(r,'host','start',{game:0});
+ assert.deepEqual(r.names,['Саша','Паша','Елена','Юрий','Валентина','Олег']);
  assert.throws(()=>act(r,0,'answer',{token:r.token,value:[0,1,2,3]}));
  assert.throws(()=>act(r,0,'answer',{token:r.token,value:[0,0]}));
  act(r,0,'answer',{token:r.token,value:[0,1,2]});
