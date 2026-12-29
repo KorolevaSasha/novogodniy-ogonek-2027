@@ -1,6 +1,11 @@
 import {content} from './content.js';
-export const catalog=['Кто из нас?','Счастливы вместе','Допой, если сможешь','Что было раньше?'];
-const count=[15,29,43,10], ids=[0,1,2,3,4,5], teams=[0,1,2];
+import {songs} from './song-bank.js';
+const sofaNames=['Александра','Валентина','Елена','Олег','Павел','Юрий'];
+const sofaCorrect=[0,5,1,2,3,4];
+const votes=a=>Array.isArray(a)?a:a===null||a===undefined?[]:[a];
+const musicPoints=v=>Number.isInteger(v)&&v>=0&&v<=700&&v%100===0;
+export const catalog=['Кто из нас?','Счастливы вместе','Допой, если сможешь','Девушки против мужчин'];
+const count=[15,29,songs.length,16], ids=[0,1,2,3,4,5], teams=[0,1,2];
 const defaults=['Саша','Паша','Мама Саши','Папа Саши','Мама Паши','Папа Паши'];
 const fails=msg=>{throw new Error(msg)};
 const check=(condition,msg='Действие уже недоступно')=>{if(!condition) fails(msg)};
@@ -37,15 +42,16 @@ function submit(r,id,p){
  if(r.game===3) check(r.captains.includes(id),'Отвечает капитан');
  const v=p.value;
  if(r.game===1&&g.index>=23)check(Array.isArray(v)&&v.length===3&&v.every(s=>typeof s==='string'&&s.length<=100),'Введите три ассоциации');
- else check(int(v,r.game===0?6:2),'Выберите вариант');
+ else if(r.game===0)check(votes(v).length>=1&&votes(v).length<=3&&new Set(votes(v)).size===votes(v).length&&votes(v).every(x=>int(x,6)),'Выберите от одного до трёх участников');
+ else check(int(v,r.game===3&&g.index>=10?6:2),'Выберите вариант');
  q.answers[id]=Array.isArray(v)?[...v]:v;q.submitted[id]=p.submitted!==false;
 }
 function reveal(r,q,i){
  if(q.phase!=='ask')return;
  q.phase='result';q.deadline=0;
- if(r.game===0)q.points=ids.map(id=>q.answers.filter(a=>a===id).length);
+ if(r.game===0)q.points=ids.map(id=>q.answers.filter(a=>votes(a).includes(id)).length);
  if(r.game===1)q.points=teams.map(t=>{const [a,b]=q.answers.slice(t*2,t*2+2);return i>=23?matches(a,b):Number(a!==null&&a===b)});
- if(r.game===3)q.points=r.captains.map(id=>Number(q.answers[id]===content.history[i].correct));
+ if(r.game===3)q.points=r.captains.map(id=>Number(q.answers[id]===(i<10?content.history[i].correct:sofaCorrect[i-10])));
 }
 function pause(r,on){
  if(r.paused===on)return;
@@ -64,7 +70,7 @@ export function act(r,role,a,p={}){
   check([1,2,3].includes(p.game)&&Number.isInteger(p.index)&&Number.isInteger(p.value),'Проверьте выбранное задание');
   if(p.game===2){
    const entry=m.played.find(x=>x.song===p.index);
-   check(entry&&[0,100,200,300].includes(p.value),'Выберите сыгранную песню и стоимость');
+   check(entry&&musicPoints(p.value),'Выберите сыгранную песню и стоимость');
    entry.points=p.value;
   }else{
    const row=r.games[p.game].log[p.index];
@@ -94,15 +100,15 @@ export function act(r,role,a,p={}){
   check(r.demo&&r.game!==2);
   if(a==='demoAnswer'){check(int(p.player,6));submit(r,p.player,p);return r}
   for(const id of ids){if(p.mode==='bots'&&id===0||r.game===3&&!r.captains.includes(id))continue;
-   const max=r.game===0?6:2;let v=p.mode==='unanimous'?0:p.mode==='tie'?id%2:Math.floor(Math.random()*max);
+   const max=r.game===0||r.game===3&&i>=10?6:2;let v=p.mode==='unanimous'?0:p.mode==='tie'?id%2:Math.floor(Math.random()*max);
    if(r.game===1&&i>=23)v=['Снег','Дом',id%2&&p.mode!=='unanimous'?'Лёд':'Уют'];
    submit(r,id,{token:r.token,value:v});
   }return r;
  }
  if(r.game===2){
-  if(a==='selectSong'){check(m.phase==='board'&&int(p.song,43)&&!m.played.some(x=>x.song===p.song));m.selected=p.song;m.phase='intro'}
+  if(a==='selectSong'){check(m.phase==='board'&&int(p.song,songs.length)&&!m.played.some(x=>x.song===p.song));m.selected=p.song;m.phase='intro'}
   else if(a==='musicPhase'){check(m.selected!==null&&['intro','sing','check'].includes(p.phase));m.phase=p.phase;m.deadline=p.phase==='sing'?Date.now()+10000:0}
-  else if(a==='award'){check(m.phase==='check'&&[0,100,200,300].includes(p.points));m.played.push({song:m.selected,pair:m.turn,points:p.points});Object.assign(m,{selected:null,phase:'board',deadline:0,turn:(m.turn+1)%3})}
+  else if(a==='award'){check(m.phase==='check'&&musicPoints(p.points));m.played.push({song:m.selected,pair:m.turn,points:p.points});Object.assign(m,{selected:null,phase:'board',deadline:0,turn:(m.turn+1)%3})}
   else if(a==='undoSong'){check(m.phase==='board'&&m.played.length);m.turn=m.played.pop().pair}
   else if(a==='resetQuestion'||a==='skip'){Object.assign(m,{selected:null,phase:'board',deadline:0})}
   else fails('Недоступная команда');
@@ -117,7 +123,7 @@ export function act(r,role,a,p={}){
   check(a==='skip'||q.phase!=='ask','Сначала покажите результаты');
   if(a==='skip'&&q.phase==='ask'){q.phase='result';q.deadline=0}
   if(r.game===0&&q.phase==='result'&&a==='next'){q.phase='detail'}
-  else if(r.game===1&&[11,22,28].includes(i)&&q.phase!=='round'){q.phase='round'}
+  else if((r.game===1&&[11,22,28].includes(i)||r.game===3&&i===9)&&q.phase!=='round'){q.phase='round'}
   else if(i+1>=count[r.game]){g.status='done';r.screen='done'}
   else enter(r,i+1);
  }else fails('Неизвестная команда');
@@ -129,6 +135,7 @@ function question(r,i,role,shown){
  const n=round(i);const text=n===2?content.words[i-23]:n===1?'Что выберешь ты?':i<6?'Что выберет жена?':'Что выберет муж?';
  return {round:n,text,roleText:n===0&&int(role,6)?role%2===Number(i>=6)?'Что выберешь ты?':i<6?'Что выберет твоя жена?':'Что выберет твой муж?':text,options:content.choices[i]||[]};
  }
+ if(r.game===3&&i>=10){const q={text:'Угадай, какой ты диван!',options:sofaNames,round:1};return shown?{...q,correct:sofaCorrect[i-10],fact:'Название модели: '+sofaNames[sofaCorrect[i-10]]}:q}
  if(r.game===3){const h=content.history[i];return shown?{...h,round:0}:{text:h.text,options:h.options,round:0}}
  return {text:catalog[2],options:[],round:0};
 }

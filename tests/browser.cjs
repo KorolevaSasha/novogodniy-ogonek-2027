@@ -44,7 +44,7 @@ fs.mkdirSync(output,{recursive:true});
   target.host=new URL(base).host;
   const players=await Promise.all(Array.from({length:6},async(_,i)=>{
    const p=await tab(i%2?390:360,i%2?844:800,true);
-   await p.goto(target.href);await p.locator('[data-act="join"][data-player="'+i+'"]').click();
+   await p.goto(target.href);await p.locator("#joinName").fill("Игрок "+(i+1));await p.locator('[data-act="join"][data-player="'+i+'"]').click();
    await p.locator('[data-act="join"]').first().waitFor({state:'detached'});return p;
   }));
   async function state(){return host.evaluate(async code=>{
@@ -64,7 +64,7 @@ fs.mkdirSync(output,{recursive:true});
   await players[1].context().setOffline(true);await click(host,'reveal');
   assert.deepEqual((await state()).points,[3,3,0,0,0,0]);await capture(host,'06-results');
   await players[1].context().setOffline(false);
-  await host.reload();await click(host,'next');assert.deepEqual((await state()).answers,[0,1,0,1,0,1]);
+  await host.reload();await click(host,'next');assert.deepEqual((await state()).answers,[[0],[1],[0],[1],[0],[1]]);
   await click(host,'next');await players[1].locator('[data-act="answer"]').first().waitFor();
   await click(host,'pause');assert.ok((await state()).paused);await click(host,'resume');
   await click(host,'resetQuestion');
@@ -92,7 +92,7 @@ fs.mkdirSync(output,{recursive:true});
     }else await click(host,'next');
   }
   await click(host,'menu');await start(2);await capture(host,'08-music');
-  assert.equal(await host.locator('.mu-tile').count(),43);
+  assert.equal(await host.locator('.mu-tile').count(),56);
   await host.locator('.mu-tile').first().click();await host.getByRole('button',{name:'А теперь вы!',exact:true}).click();
   await host.getByRole('button',{name:'Проверить',exact:true}).click();await host.getByRole('button',{name:/Засчитать ·/}).click();
   assert.equal((await state()).music.turn,1);await host.getByRole('button',{name:'Отменить последний ход'}).click();assert.equal((await state()).music.turn,0);
@@ -104,7 +104,7 @@ fs.mkdirSync(output,{recursive:true});
   await capture(host,'09-history');await click(host,'reveal');assert.deepEqual((await state()).points,[1,1]);
   while((await state()).screen==='game'){
     const s=await state();
-    if(s.phase==='ask')await click(host,'reveal');else await click(host,'next');
+    if(s.phase==='ask'){if(s.index===10){await capture(host,'12-sofa');await players[0].locator('[data-act=answer][data-value=0]').click();await players[1].locator('[data-act=answer][data-value=0]').click();await until(async()=>(await state()).answered.filter(Boolean).length===2);}await click(host,'reveal');if(s.index===10)assert.deepEqual((await state()).points,[1,1]);}else await click(host,'next');
   }
   await click(host,'menu');await click(host,'final');await capture(host,'10-final');
   await host.setViewportSize({width:1920,height:1080});await capture(host,'11-final-1080');

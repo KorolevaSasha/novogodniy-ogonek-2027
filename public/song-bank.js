@@ -59,5 +59,27 @@ const groups = [
   ]
 ];
 
-export const songs = groups.flatMap((rows, category) =>
+const original = groups.flatMap((rows, category) =>
   rows.map(([artist,title,points]) => ({category,artist,title,points})));
+
+const additions = [
+  [0,'Муслим Магомаев','Королева красоты',300],
+  [0,'Алла Пугачёва','Миллион алых роз',100],
+  [0,'София Ротару','Лаванда',200],
+  [2,'Город 312','Останусь',300],
+  [3,'IOWA','Улыбайся',200],
+  [3,'Время и Стекло','Имя 505',200],
+  [3,'Егор Крид','Самая самая',300],
+  [4,'Мари Краймбрери','Иначе всё это зря',200],
+  [4,'JONY','Комета',200],
+  [5,'ABBA','Dancing Queen',200],
+  [6,'Леонид Агутин','Босоногий мальчик',300],
+  [7,'ABBA','Happy New Year',300],
+  [7,'В лесу родилась ёлочка','В лесу родилась ёлочка',100]
+].map(([category,artist,title,points])=>({category,artist,title,points}));
+// Keep the original indices stable for the local audio library.
+export const songs = [...original,...additions];
+for(let category=0;category<categories.length;category++){
+  const ranked=songs.filter(s=>s.category===category).sort((a,b)=>a.points-b.points);
+  ranked.forEach((song,i)=>{song.points=(i+1)*100});
+}

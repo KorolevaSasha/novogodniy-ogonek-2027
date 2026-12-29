@@ -20,9 +20,12 @@ export function participant(store,id,msg){
   if(msg.type==='join'){
     const seat=msg.player;
     if(!Number.isInteger(seat)||seat<0||seat>5||i>=0&&i!==seat||store.owners[seat]&&store.owners[seat]!==id)throw Error('Это место уже занято');
-    store.owners[seat]=id;store.seen[seat]=Date.now();
+    const name=typeof msg.name==='string'?msg.name.trim():'';
+    if(!name||name.length>40)throw Error('Введите имя (до 40 символов)');
+    if(store.owners.some((owner,j)=>j!==seat&&owner&&store.game.names[j].toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru')))throw Error('Это имя уже занято');
+    store.game.names[seat]=name;store.owners[seat]=id;store.seen[seat]=Date.now();
   }else if(msg.type==='answer'&&i>=0)act(store.game,i,'answer',msg.payload);
-  else throw Error('Сначала выберите имя');
+  else throw Error('Сначала введите имя');
   store.last[id]=msg.n;store.seq++;
 }
 export function manage(store,a,p={}){

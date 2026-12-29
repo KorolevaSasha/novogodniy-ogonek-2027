@@ -2,8 +2,8 @@ import {songs, categories} from './song-bank.js';
 export {songs};
 
 const storageKey = 'ogonek2027.music.v1';
-const pointValues = [100,200,300];
-const instructions = ['Допойте одну строчку припева','Допойте две строчки припева','Продолжите куплет'];
+const pointValues = [100,200,300,400,500,600,700];
+const instructions = ['Допойте одну строчку припева','Допойте две строчки припева','Продолжите куплет','Продолжите песню','Продолжите песню','Продолжите песню','Продолжите песню'];
 const marks = ['start','stop','checkStart','checkEnd'];
 const markLabels = ['Начало задания','Остановка','Начало проверки','Конец проверки'];
 const defaults = song => ({points:song.points, start:0, stop:18, checkStart:18, checkEnd:25});
@@ -13,15 +13,16 @@ export function exportMusic() {
   return {version:1,volume,tracks:settings.map(row=>({...row}))};
 }
 export function importMusic(data) {
-  if (!data || data.version !== 1 || data.tracks?.length !== songs.length ||
+  if (!data || data.version !== 1 || ![43,songs.length].includes(data.tracks?.length) ||
     !Number.isFinite(data.volume) || data.volume < 0 || data.volume > 1)
     throw Error('Файл музыкальных настроек не подходит.');
-  const tracks = data.tracks.map(row => {
+  const tracks = songs.map((song,i) => {
+    const row=data.tracks[i]||defaults(song);
     if (!row || !pointValues.includes(row.points) ||
       marks.some(key => !Number.isFinite(row[key]) || row[key]<0) ||
       row.start >= row.stop || row.checkStart >= row.checkEnd)
       throw Error('Проверьте стоимость и порядок точек в настройках.');
-    return Object.fromEntries(['points', ...marks].map(key=>[key,row[key]]));
+    return {...Object.fromEntries(marks.map(key=>[key,row[key]])),points:data.tracks.length===43?song.points:row.points};
   });
   localStorage.setItem(storageKey, JSON.stringify({version:1,volume:data.volume,tracks}));
   settings = tracks;
@@ -167,8 +168,7 @@ export function musicBoard(room,host,dispatch,redraw) {
     categories.forEach((name,c)=>{
       const row=el('div','mu-category');
       row.append(el('span','mu-catname',name));
-      songs.forEach((song,i)=>{
-        if(song.category!==c) return;
+      songs.map((song,i)=>({song,i})).filter(x=>x.song.category===c).sort((a,b)=>settings[a.i].points-settings[b.i].points).forEach(({song,i})=>{
         const played=m.played.some(entry=>entry.song===i);
         const b=btn(String(settings[i].points),()=>dispatch('selectSong',{song:i}),'mu-tile');
         b.setAttribute('aria-label',name+', '+settings[i].points+' баллов, задание '+(row.children.length));
@@ -270,7 +270,7 @@ export function musicSettings(redraw) {
       chooser.append(group);
     });
     chooser.value=String(keep);
-    summary.textContent='Загружено '+present.size+' из 43. Записи хранятся в этом браузере на ноутбуке.';
+    summary.textContent='Загружено '+present.size+' из '+songs.length+'. Записи хранятся в этом браузере на ноутбуке.';
   };
   async function display(useDemo=false){
     dispose();
@@ -327,7 +327,7 @@ export function musicSettings(redraw) {
       async function audition(a,b) {const v=values();until=v[b];player.currentTime=v[a];await player.play();}
       bottom.append(btn('Слушать задание',()=>audition('start','stop')),btn('Слушать проверку',()=>audition('checkStart','checkEnd')));
     }
-    bottom.append(btn('Сохранить точки и стоимость',()=>{settings[i]=values();persist();report.textContent='Сохранено: '+song.title+'.';},'primary'));
+    bottom.append(btn('Сохранить точки и стоимость',()=>{const updated=values();const other=songs.findIndex((song,j)=>j!==i&&song.category===songs[i].category&&settings[j].points===updated.points);if(other>=0)settings[other].points=settings[i].points;settings[i]=updated;persist();report.textContent='Сохранено: '+song.title+'.';},'primary'));
     panel.append(bottom);
   }
   const safeDisplay=()=>display().catch(e=>{report.textContent='Не удалось открыть хранилище записей: '+e.message;});
@@ -348,7 +348,7 @@ export function musicSettings(redraw) {
   }),btn('Экспорт таймкодов',downloadSettings),filePicker('Импорт таймкодов','.json,application/json',false,async([file])=>{
     const data=JSON.parse(await file.text());
     if(!confirm('Заменить текущие таймкоды и стоимость песен?'))return;
-    importMusic(data);await display();report.textContent='Настройки для 43 песен восстановлены.';
+    importMusic(data);await display();report.textContent='Настройки песен восстановлены.';
   }));
   chooser.onchange=safeDisplay;
   refreshList();

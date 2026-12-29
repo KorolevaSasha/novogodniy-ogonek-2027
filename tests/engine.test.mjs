@@ -6,7 +6,7 @@ import {makeRoom, manage, participant, snapshot} from '../public/authority.js';
 
 test('Полный вечер, раскрытие и максимумы каждого конкурса',()=>{
   const r=fresh({},true), host=(a,p)=>act(r,'host',a,p);
-  for(const [game,count] of [[0,15],[1,29],[3,10]]){
+  for(const [game,count] of [[0,15],[1,29],[3,16]]){
     host('start',{game});
     let questions=0, breaks=0;
     while(r.screen==='game'){
@@ -17,7 +17,7 @@ test('Полный вечер, раскрытие и максимумы кажд
         assert.equal(v.question.correct,undefined);
         for(let id=0;id<6;id++){
           if(game===3&&!r.captains.includes(id))continue;
-          const value=game===3?content.history[v.index].correct:game===1&&v.index>=23?[' ХВОЯ ','Ёлка','снег']:0;
+          const value=game===3?(v.index<10?content.history[v.index].correct:[0,5,1,2,3,4][v.index-10]):game===1&&v.index>=23?[' ХВОЯ ','Ёлка','снег']:0;
           act(r,id,'answer',{token:r.token,value});
           assert.deepEqual(view(r,id).mine,value);
           assert.equal(view(r,null).answers,null);
@@ -32,15 +32,15 @@ test('Полный вечер, раскрытие и максимумы кажд
       }
     }
     assert.equal(questions,count);
-    assert.equal(breaks,game===1?3:0);
+    assert.equal(breaks,game===1?3:game===3?1:0);
   }
   host('start',{game:2});
-  for(let song=0;song<43;song++){
+  for(let song=0;song<56;song++){
     host('selectSong',{song});host('musicPhase',{phase:'sing'});host('musicPhase',{phase:'check'});
     const token=r.token;host('award',{points:100,token});assert.throws(()=>host('award',{points:100,token}));
   }
-  host('undoSong');assert.equal(r.music.turn,0);host('selectSong',{song:42});host('musicPhase',{phase:'check'});host('award',{points:100});
-  assert.deepEqual(view(r,'host').tables,{family:Array(3).fill([12,11,18]),music:[1500,1400,1400],history:[10,10]});
+  host('undoSong');assert.equal(r.music.turn,1);host('selectSong',{song:55});host('musicPhase',{phase:'check'});host('award',{points:100});
+  assert.deepEqual(view(r,'host').tables,{family:Array(3).fill([12,11,18]),music:[1900,1900,1800],history:[16,16]});
   host('finish');host('final');assert.equal(r.screen,'final');
 });
 
@@ -67,7 +67,7 @@ test('Черновики, таймер, перенос срока, пауза, �
 test('Шесть профилей, независимый ноутбук, повторная отправка и смена капитанов',()=>{
   const s=makeRoom({names:['А','Б','В','Г','Д','Е'],captains:[2,5]});
   const ids=Array.from({length:6},(_,i)=>String(i+1).repeat(32));
-  for(let i=0;i<6;i++)participant(s,ids[i],{type:'join',n:1,player:i});
+  for(let i=0;i<6;i++)participant(s,ids[i],{type:'join',n:1,player:i,name:'АБВГДЕ'[i]});
   assert.deepEqual(snapshot(s,ids[0]).pairs,['А и Б','В и Г','Д и Е']);
   assert.deepEqual(snapshot(s,ids[0]).online,Array(6).fill(true));
   assert.throws(()=>participant(s,'a'.repeat(32),{type:'join',n:1,player:0}));
@@ -79,6 +79,15 @@ test('Шесть профилей, независимый ноутбук, пов
   assert.throws(()=>act(s.game,2,'reveal'));
   manage(s,'release',{player:2});
   assert.equal(snapshot(s,ids[2]).me,null);
-  participant(s,'a'.repeat(32),{type:'join',n:1,player:2});
+  participant(s,'a'.repeat(32),{type:'join',n:1,player:2,name:'Ж'});
   assert.equal(snapshot(s,'a'.repeat(32)).me,2);
+});
+
+test('Три голоса, уникальность и собственные имена',()=>{
+ const r=fresh();act(r,'host','start',{game:0});
+ assert.throws(()=>act(r,0,'answer',{token:r.token,value:[0,1,2,3]}));
+ assert.throws(()=>act(r,0,'answer',{token:r.token,value:[0,0]}));
+ act(r,0,'answer',{token:r.token,value:[0,1,2]});
+ act(r,1,'answer',{token:r.token,value:[1,3]});
+ act(r,'host','reveal');assert.deepEqual(view(r,'host').points,[1,2,1,1,0,0]);
 });
