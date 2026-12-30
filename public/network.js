@@ -21,7 +21,7 @@ async function api(path,body,useCloud=cloud){
     return d;
   }catch(error){if(!error.status)throw Error('Не удалось связаться с сервером игры. Проверьте интернет или воспользуйтесь резервным запуском по Wi-Fi.');throw error}finally{clearTimeout(timeout)}
 }
-if(published&&code&&!demo){
+if(published&&code&&!demo&&code.length===6){
   cloud=params.has('cloud')||host&&read('cloud:'+code,false);
   if(!host&&!cloud){
     try{
@@ -32,11 +32,16 @@ if(published&&code&&!demo){
 }
 export async function create(settings,demoMode=false){
   if(demoMode){save('demo',makeRoom(settings,true));location.href='?demo';return}
-  let c,key;
-  if(info?.local){({code:c,key}=await api('create',{settings},false))}else if(published){({code:c,key}=await api('create',{settings},true));save('cloud:'+c,true)}else{
-    c=String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000);key=uid();save('room:'+c,makeRoom(settings));
+  let c,key,online=false;
+  if(info?.local){({code:c,key}=await api('create',{settings},false))}else if(published){
+    try{({code:c,key}=await api('create',{settings},true));online=true;save('cloud:'+c,true)}
+    catch(error){if(error.status&&error.status<500&&error.status!==403&&error.status!==429)throw error}
   }
-  save('key:'+c,key);save('last',c);location.href='?room='+c+'&host'+(published?'&cloud=1':'');
+  if(!c){
+    // Seven digits distinguish internet fallback rooms from cloud rooms, including manual joins.
+    c=String(1000000+crypto.getRandomValues(new Uint32Array(1))[0]%9000000);key=uid();save('room:'+c,makeRoom(settings));
+  }
+  save('key:'+c,key);save('last',c);location.href='?room='+c+'&host'+(online?'&cloud=1':'');
 }
 let invite=location.hash.slice(1)||read('invite:'+code,'');
 export function joinURL(){const u=new URL(location.pathname,location.origin);if(info?.lan&&['localhost','127.0.0.1'].includes(u.hostname))u.hostname=info.lan;u.searchParams.set('room',code);if(cloud)u.searchParams.set('cloud','1');if(invite&&!cloud)u.hash=invite;return u.href}

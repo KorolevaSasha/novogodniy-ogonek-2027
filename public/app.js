@@ -108,7 +108,7 @@ function render(){
  app.className=(panel?'settings':home?'home':s?.screen||'')+(changed?'':' scene-transition');
  if(changed){void app.offsetWidth;app.classList.add('scene-transition')}
  if(panel==='settings'){drawSettings();return}
- if(panel==='manual'){app.innerHTML=head('Подключение','Код комнаты')+'<form id="manual"><label>Шесть цифр с телевизора<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autofocus></label><button class="primary">Подключиться</button></form>'+btn('close','Назад');return}
+ if(panel==='manual'){app.innerHTML=head('Подключение','Код комнаты')+'<form id="manual"><label>Код с экрана (6 или 7 цифр)<input name="code" inputmode="numeric" pattern="[0-9]{6,7}" maxlength="7" required autofocus></label><button class="primary">Подключиться</button></form>'+btn('close','Назад');return}
  if(panel==='adjust'||panel==='bots'||panel==='ledger'){aux();return}
  app.innerHTML=home?welcome():!s?head('Подключение','Ищем комнату…')+'<p>Проверьте, что у ведущей открыта эта комната.</p>'+btn('reconnect','Повторить подключение'):s.screen==='final'?finale():!host?player():s.screen==='lobby'?lobby():s.screen==='menu'?menu():s.screen==='done'?done():s.screen==='rules'?rulesScreen(s.game,'start','Начать конкурс'):question();
  if($('#music'))$('#music').append(musicBoard(s,host,run,render));
