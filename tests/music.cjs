@@ -28,6 +28,7 @@ async function main(){
         const page=document.querySelector('main');
         const store=engine.fresh({pairs:['Пара А','Пара Б','Пара В']},true);
         engine.act(store,'host','start',{game:2});
+        engine.act(store,'host','setMusicTeams',{teams:[{name:'Команда А',players:[0,2,4]},{name:'Команда Б',players:[1,3,5]}]});
         const NativeAudio=window.Audio;
         window.players=[];
         window.Audio=class extends NativeAudio{constructor(...a){super(...a);window.players.push(this);}};
@@ -42,14 +43,14 @@ async function main(){
       });
     }
     await init();
-    assert.equal(await p.evaluate(()=>m.songs.length),56);
-    assert.deepEqual(await p.evaluate(()=>[m.matchSong('13. Мелодия.mp3'),m.matchSong('Блестящие - А я все летала.mp3'),m.matchSong('3 сентября.mp3'),m.matchSong('неизвестно.mp3')]),[12,12,7,-1]);
+    assert.equal(await p.evaluate(()=>m.songs.length),49);
+    assert.deepEqual(await p.evaluate(()=>[m.matchSong('13. Мелодия.mp3'),m.matchSong('Ваня Дмитриенко - Шелк.mp3'),m.matchSong('3-е сентября.mp3'),m.matchSong('неизвестно.mp3')]),[12,21,13,-1]);
     await p.evaluate(()=>edit());
-    await p.getByRole('heading',{name:'Трава у дома'}).waitFor();
+    await p.getByRole('heading',{name:'Королева красоты'}).waitFor();
     await p.locator('.mu-markers').waitFor();
     const bytes=await fs.readFile(path.join(pub,'assets/music/rehearsal-1.wav'));
-    await p.locator('input[multiple]').setInputFiles([{name:'01.wav',mimeType:'audio/wav',buffer:bytes},{name:'А я всё летала.wav',mimeType:'audio/wav',buffer:bytes}]);
-    await p.getByText('Загружено 2 из 56.',{exact:false}).waitFor();
+    await p.locator('input[multiple]').setInputFiles([{name:'01.wav',mimeType:'audio/wav',buffer:bytes},{name:'Шёлк.wav',mimeType:'audio/wav',buffer:bytes}]);
+    await p.getByText('Загружено 2 из 49.',{exact:false}).waitFor();
     await p.waitForFunction(()=>document.querySelector('audio')?.duration>26);
     const nums=p.locator('input[type=number]');
     await nums.nth(1).fill('.45');await nums.nth(2).fill('.45');await nums.nth(3).fill('.95');
@@ -60,24 +61,24 @@ async function main(){
     assert.equal(await p.locator('.mu-cost select').inputValue(),'300');
     assert.equal(await p.locator('input[type=number]').nth(1).inputValue(),'0.45');
     await p.evaluate(()=>{m.stopMusic();draw();});
-    assert.equal(await p.locator('.mu-tile').count(),56);
-    assert.equal(await p.locator('.mu-category').count(),8);
+    assert.equal(await p.locator('.mu-tile').count(),49);
+    assert.equal(await p.locator('.mu-category').count(),7);
     assert.equal(await p.locator('.mu-tile').nth(2).textContent(),'300');
     await p.locator('.mu-tile').nth(2).click();
     await p.getByRole('heading',{name:'А теперь вы!'}).waitFor();
     await p.getByRole('button',{name:'Проверить'}).click();
-    await p.getByRole('heading',{name:'Трава у дома'}).waitFor();
+    await p.getByRole('heading',{name:'Королева красоты'}).waitFor();
     await p.getByText('Фрагмент завершён',{exact:true}).waitFor();
     await p.getByRole('button',{name:'Засчитать · +300'}).click();
     assert.equal(await p.locator('.mu-tile').nth(2).isDisabled(),true);
-    assert.deepEqual(await p.evaluate(()=>room.music.played),[{song:0,pair:0,points:300}]);
+    assert.deepEqual(await p.evaluate(()=>room.music.played),[{song:43,pair:0,points:300}]);
     await p.getByRole('button',{name:'Отменить последний ход'}).click();assert.equal(await p.locator('.mu-tile').nth(2).isDisabled(),false);
     await p.locator('.mu-tile').nth(1).click();
     await p.getByText('Звучит репетиционная мелодия').waitFor();
     await p.evaluate(()=>draw(false));
     assert.ok(await p.evaluate(()=>players.every(audio=>audio.paused)));
     assert.deepEqual(errors,[]);
-    console.log('Музыка: 56 карточки, 8 категорий, сопоставление, IndexedDB, сохранение настроек после перезагрузки, воспроизведение и автоостановка, таймер, проверка, начисление, отмена, демозапись и остановка при выходе — проверено в Chrome.');
+    console.log('Музыка: 49 карточки, 7 категорий, сопоставление, IndexedDB, сохранение настроек после перезагрузки, воспроизведение и автоостановка, таймер, проверка, начисление, отмена, демозапись и остановка при выходе — проверено в Chrome.');
   }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,5 +1,5 @@
 // Порядковый номер в исходном списке соответствует позиции + 1.
-export const categories = [
+const legacyCategories = [
   'Советская классика', 'Лихие 90-е', 'Верните мой 2007-й', 'Хиты 2010-х',
   'Что слушает молодёжь', 'Заграничные штучки', 'Вся душа поёт', 'Новогодний огонёк'
 ];
@@ -78,8 +78,69 @@ const additions = [
   [7,'Большой детский хор','В лесу родилась ёлочка',100]
 ].map(([category,artist,title,points])=>({category,artist,title,points}));
 // Keep the original indices stable for the local audio library.
-export const songs = [...original,...additions];
-for(let category=0;category<categories.length;category++){
-  const ranked=songs.filter(s=>s.category===category).sort((a,b)=>a.points-b.points);
+const legacySongs = [...original,...additions].map((song,id)=>({...song,id}));
+for(let category=0;category<legacyCategories.length;category++){
+  const ranked=legacySongs.filter(s=>s.category===category).sort((a,b)=>a.points-b.points);
   ranked.forEach((song,i)=>{song.points=(i+1)*100});
 }
+
+export const categories = [
+  'Советская классика', 'Лихие 90-е', 'Хиты XXI века',
+  'Что слушает молодёжь', 'Заграничные штучки', 'Вся душа поёт', 'Новогодний огонёк'
+];
+const selected = [
+  [
+    ['Дима Билан','Невозможное возможно'],
+    ['t.A.T.u.','Нас не догонят'],
+    ['SEREBRO','Мама Люба'],
+    ['Серёга','Чёрный бумер'],
+    ['Artik & Asti','Грустный дэнс'],
+    ['МакSим','Знаешь ли ты'],
+    ['Григорий Лепс','Самый лучший день']
+  ],
+  [
+    ['Ваня Дмитриенко','Шёлк'],
+    ['Бонд с кнопкой','Кухни'],
+    ['IOWA','МЫ'],
+    ['Zivert, ICEGERGERT','БАНК'],
+    ['Toxi$, Дора','ЗНАК'],
+    ['By Индия, Xcho, МОТ','Шадэ'],
+    ['VILLIAN, madk1d','ДИНАСТИЯ']
+  ]
+];
+let nextId=legacySongs.length;
+function replaceCategory(rows,category){
+  return rows.map(([artist,title],index)=>{
+    const prior=legacySongs.find(song=>song.artist===artist&&song.title===title);
+    return {id:prior?.id??nextId++,category,artist,title,points:(index+1)*100};
+  });
+}
+const playlistOrders = {
+  0:['Королева красоты','Пора-пора-порадуемся','Миллион алых роз','Трава у дома','Лаванда','Александра','Ничего на свете лучше нету'],
+  1:['Хоп-хэй, ла-ла-лэй','Выпьем за любовь','Ветер с моря дул','Ясный мой свет','Фаина','Тополиный пух','3 сентября'],
+  5:['Gangnam Style','Rasputin','Dancing Queen','Barbie Girl','We Will Rock You','Macarena',"You're My Heart, You're My Soul"],
+  6:['Босоногий мальчик','Красиво','Рюмка водки на столе','Широка река','Владимирский централ','Угонщица','Конь'],
+  7:['Happy New Year','Новогодняя','В лесу родилась ёлочка','Пять минут','Расскажи, Снегурочка, где была','Кабы не было зимы','Три белых коня']
+};
+const labels={
+  'Пора-пора-порадуемся':['Вячеслав Назаров, Леонид Серебренников','Песня мушкетёров'],
+  'Ничего на свете лучше нету':['Олег Анофриев, Анатолий Горохов','Песенка друзей'],
+  'Александра':['Сергей Никитин, Татьяна Никитина','Александра'],
+  'Лаванда':['София Ротару','Lavanda'],
+  '3 сентября':['Михаил Шуфутинский','3-е сентября'],
+  'Хоп-хэй, ла-ла-лэй':['Леонид Агутин','Хоп хэй лала лэй'],
+  'Кабы не было зимы':['Валентина Толкунова','Кабы не было зимы'],
+  'Расскажи, Снегурочка, где была':['Клара Румянова, Анатолий Папанов','Расскажи, Снегурочка'],
+  'Три белых коня':['Лариса Долина','Три белых коня (1982)']
+};
+const retained=(oldCategory,category)=>playlistOrders[oldCategory].map((title,i)=>{
+  const prior=legacySongs.find(s=>s.category===oldCategory&&s.title===title);
+  const label=labels[title];
+  return {...prior,category,points:(i+1)*100,...label&&{artist:label[0],title:label[1]}};
+});
+export const songs=[
+  ...retained(0,0),...retained(1,1),
+  ...replaceCategory(selected[0],2),...replaceCategory(selected[1],3),
+  ...retained(5,4),...retained(6,5),...retained(7,6)
+];
+export const songById=id=>songs.find(s=>s.id===id)||legacySongs.find(s=>s.id===id);

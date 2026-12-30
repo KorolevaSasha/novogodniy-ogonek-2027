@@ -102,8 +102,8 @@ fs.mkdirSync(output,{recursive:true});
       if(s.index===23){assert.equal((await state()).points[0],2);await capture(host,'14-matches');}
     }else{if(s.phase==='intro')await capture(host,'13-telepathy-rules');await click(host,'next');}
   }
-  await click(host,'menu');await start(2);await capture(host,'08-music');
-  assert.equal(await host.locator('.mu-tile').count(),56);
+  await click(host,'menu');await start(2);await host.getByRole('button',{name:'Начать конкурс'}).click();await host.locator('.mu-tile').first().waitFor();await capture(host,'08-music');
+  assert.equal(await host.locator('.mu-tile').count(),49);
   await host.locator('.mu-tile').first().click();await host.getByRole('button',{name:'А теперь вы!',exact:true}).click();
   await host.getByRole('button',{name:'Проверить',exact:true}).click();await host.getByRole('button',{name:/Засчитать ·/}).click();
   assert.equal((await state()).music.turn,1);await host.getByRole('button',{name:'Отменить последний ход'}).click();assert.equal((await state()).music.turn,0);

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {act, fresh, view} from '../public/engine.js';
 import {content} from '../public/content.js';
+import {songs,categories} from '../public/song-bank.js';
 import {makeRoom, manage, participant, snapshot} from '../public/authority.js';
 
 test('Полный вечер, раскрытие и максимумы каждого конкурса',()=>{
@@ -36,12 +37,15 @@ test('Полный вечер, раскрытие и максимумы кажд
     assert.equal(breaks,game===1?3:game===3?1:0);
   }
   host('start',{game:2});
-  for(let song=0;song<56;song++){
+  host('setMusicTeams',{teams:[{name:'Первая',players:[0,3]},{name:'Вторая',players:[1,4]},{name:'Третья',players:[2,5]}]});
+  assert.equal(categories.length,7);assert.equal(songs.length,49);
+  for(const category of categories.keys())assert.deepEqual(songs.filter(song=>song.category===category).map(song=>song.points),[100,200,300,400,500,600,700]);
+  for(const {id:song} of songs){
     host('selectSong',{song});host('musicPhase',{phase:'sing'});host('musicPhase',{phase:'check'});
     const token=r.token;host('award',{points:100,token});assert.throws(()=>host('award',{points:100,token}));
   }
-  host('undoSong');assert.equal(r.music.turn,1);host('selectSong',{song:55});host('musicPhase',{phase:'check'});host('award',{points:100});
-  assert.deepEqual(view(r,'host').tables,{family:Array(3).fill([12,11,18]),music:[1900,1900,1800],history:[16,16]});
+  host('undoSong');assert.equal(r.music.turn,0);host('selectSong',{song:songs.at(-1).id});host('musicPhase',{phase:'check'});host('award',{points:100});
+  assert.deepEqual(view(r,'host').tables,{family:Array(3).fill([12,11,18]),music:[1700,1600,1600],history:[16,16]});
   host('finish');host('final');assert.equal(r.screen,'final');
 });
 
@@ -100,4 +104,17 @@ test('Три голоса, уникальность и собственные и
  act(r,0,'answer',{token:r.token,value:[0,1,2]});
  act(r,1,'answer',{token:r.token,value:[1,3]});
  act(r,'host','reveal');assert.deepEqual(view(r,'host').points,[1,2,1,1,0,0]);
+});
+
+test('Две команды, новые карточки и ручная оценка видео до 1000',()=>{
+ const r=fresh(),host=(a,p)=>act(r,'host',a,p);
+ host('start',{game:2});assert.equal(r.music.phase,'teamSetup');
+ assert.throws(()=>host('setMusicTeams',{teams:[{name:'А',players:[0,1,2]},{name:'Б',players:[2,4,5]}]}));
+ host('setMusicTeams',{teams:[{name:'А',players:[0,2,4]},{name:'Б',players:[1,3,5]}]});
+ for(const song of songs.filter(s=>s.id>=56).slice(0,2)){
+  host('selectSong',{song:song.id});host('musicPhase',{phase:'check'});host('award',{points:100});
+ }
+ assert.equal(r.music.turn,0);host('startVideos');assert.throws(()=>host('videoAward',{points:1001}));
+ host('videoAward',{points:850});host('videoAward',{points:1000});assert.throws(()=>host('videoAward',{points:1}));
+ assert.deepEqual(view(r,'host').tables.music,[950,1100]);
 });

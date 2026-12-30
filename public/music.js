@@ -10,21 +10,21 @@ const defaults = song => ({points:song.points, start:0, stop:18, checkStart:18, 
 let settings = songs.map(defaults);
 let volume = .8;
 export function exportMusic() {
-  return {version:1,volume,tracks:settings.map(row=>({...row}))};
+  return {version:2,catalogVersion:3,volume,tracks:settings.map((row,i)=>({id:songs[i].id,...row}))};
 }
 export function importMusic(data) {
-  if (!data || data.version !== 1 || ![43,songs.length].includes(data.tracks?.length) ||
+  if (!data || ![1,2].includes(data.version) || !Array.isArray(data.tracks) || data.version===1&&![43,56].includes(data.tracks.length) ||
     !Number.isFinite(data.volume) || data.volume < 0 || data.volume > 1)
     throw Error('Файл музыкальных настроек не подходит.');
   const tracks = songs.map((song,i) => {
-    const row=data.tracks[i]||defaults(song);
+    const row=(data.version===2?data.tracks.find(track=>track.id===song.id):data.tracks[song.id])||defaults(song);
     if (!row || !pointValues.includes(row.points) ||
       marks.some(key => !Number.isFinite(row[key]) || row[key]<0) ||
       row.start >= row.stop || row.checkStart >= row.checkEnd)
       throw Error('Проверьте стоимость и порядок точек в настройках.');
-    return {...Object.fromEntries(marks.map(key=>[key,row[key]])),points:data.tracks.length===43?song.points:row.points};
+    return {...Object.fromEntries(marks.map(key=>[key,row[key]])),points:data.catalogVersion!==3?song.points:row.points};
   });
-  localStorage.setItem(storageKey, JSON.stringify({version:1,volume:data.volume,tracks}));
+  localStorage.setItem(storageKey, JSON.stringify({version:2,catalogVersion:3,volume:data.volume,tracks:tracks.map((row,i)=>({id:songs[i].id,...row}))}));
   settings = tracks;
   volume = data.volume;
 }
@@ -52,9 +52,9 @@ async function fileOperation(mode, operation) {
     tx.onabort=()=>reject(tx.error || Error('Не удалось сохранить аудиофайл.'));
   });
 }
-const fileAt = i => fileOperation('readonly',store=>store.get(i));
-const fileKeys = () => fileOperation('readonly',store=>store.getAllKeys());
-const putFile = (i,file) => fileOperation('readwrite',store=>store.put(file,i));
+const fileAt = i => fileOperation('readonly',store=>store.get(songs[i].id));
+const fileKeys = async () => {const keys=await fileOperation('readonly',store=>store.getAllKeys());return songs.map((song,i)=>keys.includes(song.id)?i:-1).filter(i=>i>=0)};
+const putFile = (i,file) => fileOperation('readwrite',store=>store.put(file,songs[i].id));
 const demoUrl = i => new URL('./assets/music/rehearsal-'+(1+i%2)+'.wav',import.meta.url).href;
 const el=(tag,cls,txt)=>{
   const node=document.createElement(tag);
@@ -136,10 +136,13 @@ async function prepareClip(ctx,room) {
 }
 function showScores(root,room) {
   const row=el('div','mu-scores');
-  const totals=room.tables?.music || room.pairs.map((_,i)=>room.music.played.reduce((sum,e)=>sum+(e.pair===i?e.points:0),0));
-  room.pairs.forEach((name,i)=>{
-    const item=el('div','mu-score'+(room.music.turn===i?' current':''));
-    item.append(el('span','',name),el('b','',String(totals[i])));
+  const teamList=room.musicTeams||room.pairs.map(name=>({name}));
+  const totals=room.tables?.music || teamList.map((_,i)=>room.music.played.reduce((sum,e)=>sum+(e.pair===i?e.points:0),0));
+  teamList.forEach((team,i)=>{
+    const current=room.music.phase==='videos'?(room.music.videos||[]).length:room.music.turn;
+    const item=el('div','mu-score'+(current===i?' current':''));
+    const label=el('span','',team.name);if(team.players&&room.names)label.append(el('small','mu-team-members',team.players.map(id=>room.names[id]).join(', ')));
+    item.append(label,el('b','',String(totals[i])));
     row.append(item);
   });
   root.append(row);
@@ -149,15 +152,38 @@ function countdown(node,deadline) {
   tick();
   const handle=setInterval(()=>{if(!node.isConnected)clearInterval(handle);else tick();},200);
 }
+let teamDraft=null,teamDraftToken=null;
+function setupMusicTeams(root,room,host,dispatch,redraw){
+  clearActive();root.append(el('h2','','Команды музыкального конкурса'));
+  if(!host){root.append(el('p','mu-note','Ведущая распределяет участников по командам.'));return root}
+  if(teamDraftToken!==room.token){teamDraftToken=room.token;teamDraft=null}
+  const createDraft=count=>({count,names:Array.from({length:count},(_,i)=>'Команда '+(i+1)),members:room.names.map((_,i)=>i%count)});
+  teamDraft??=createDraft(2);
+  const controls=el('div','mu-actions');
+  for(const count of [2,3])controls.append(btn(count+' команды',()=>{teamDraft=createDraft(count);redraw()},teamDraft.count===count?'primary':'secondary'));
+  root.append(controls,el('p','mu-note','Выберите команду каждого участника. В каждой команде должно быть '+6/teamDraft.count+' игрока.'));
+  const panel=el('div','mu-team-setup');
+  for(let t=0;t<teamDraft.count;t++){
+    const label=el('label','','Название команды '+(t+1)),input=el('input');input.value=teamDraft.names[t];input.maxLength=60;input.oninput=()=>teamDraft.names[t]=input.value;label.append(input);panel.append(label);
+  }
+  room.names.forEach((name,i)=>{
+    const label=el('label','',name),select=el('select');select.setAttribute('aria-label','Команда для '+name);
+    for(let t=0;t<teamDraft.count;t++){const option=el('option','','Команда '+(t+1));option.value=t;select.append(option)}
+    select.value=String(teamDraft.members[i]);select.onchange=()=>teamDraft.members[i]=Number(select.value);label.append(select);panel.append(label);
+  });
+  root.append(panel,btn('Начать конкурс',()=>dispatch('setMusicTeams',{teams:teamDraft.names.map((name,t)=>({name,players:teamDraft.members.map((team,i)=>team===t?i:-1).filter(i=>i>=0)}))}),'primary'));
+  return root;
+}
+let videoPointsDraft='',videoPointsToken=null;
 const videoLinks=['https://www.youtube.com/watch?v=2RwJ6q6sonE','https://www.youtube.com/watch?v=sVliUuduGq8','https://www.youtube.com/watch?v=9KTPWUzo7sI'];
 function videoRound(root,room,host,dispatch){
  clearActive();
  showScores(root,room);
- const played=room.music.videos||[],pair=played.length;
- root.append(el('h2','',pair>=3?'Видео-раунд завершён':'Допой, если сможешь · Видео-раунд'));
- const list=el('div','mu-video-list');
- room.pairs.forEach((name,i)=>{
-  const card=el('article','panel mu-video-card'+(i===pair?' current':''));
+ const played=room.music.videos||[],pair=played.length,teamList=room.musicTeams||room.pairs.map(name=>({name}));
+ root.append(el('h2','',pair>=teamList.length?'Видео-раунд завершён':'Допой, если сможешь · Видео-раунд'));
+ const list=el('div','mu-video-list');list.style.setProperty('--video-teams',String(teamList.length));
+ teamList.forEach((team,i)=>{
+  const name=team.name;const card=el('article','panel mu-video-card'+(i===pair?' current':''));
   card.append(el('h3','',name),el('p','',i<played.length?'Начислено: '+played[i]+' баллов':i===pair?'Следующее выступление':'Ожидает своего хода'));
   if(host&&i===pair){const link=el('a','primary','Открыть видео №'+(i+1)+' на YouTube');link.href=videoLinks[i];link.target='_blank';link.rel='noopener noreferrer';card.append(link)}
   list.append(card);
@@ -165,15 +191,19 @@ function videoRound(root,room,host,dispatch){
  root.append(list);
  if(!host){root.append(el('p','mu-note','Видео включает ведущая на телевизоре.'));return root}
  const actions=el('div','mu-actions');
- if(pair<3)actions.append(btn('Засчитать · +300',()=>dispatch('videoAward',{points:300}),'primary'),btn('Не засчитать',()=>dispatch('videoAward',{points:0})));
+ if(pair<teamList.length){
+  const label=el('label','mu-video-points','Баллы за выступление (0–1000)');const points=el('input');points.type='number';points.inputMode='numeric';points.min='0';points.max='1000';points.step='1';points.required=true;if(videoPointsToken!==room.token){videoPointsToken=room.token;videoPointsDraft=''}points.value=videoPointsDraft;points.oninput=()=>videoPointsDraft=points.value;label.append(points);
+  actions.append(label,btn('Засчитать баллы',()=>{if(!points.reportValidity())return;return dispatch('videoAward',{points:Number(points.value)})},'primary'),btn('Не засчитать',()=>dispatch('videoAward',{points:0})));
+ }
  if(played.length)actions.append(btn('Отменить последнее видео',()=>dispatch('undoVideo',{})));
  actions.append(btn('Вернуться к песням',()=>dispatch('backToSongs',{})));
- if(pair>=3)actions.append(btn('Завершить конкурс',()=>dispatch('finish',{}),'primary'));
+ if(pair>=teamList.length)actions.append(btn('Завершить конкурс',()=>dispatch('finish',{}),'primary'));
  root.append(actions);return root;
 }
 export function musicBoard(room,host,dispatch,redraw) {
   const root=el('section','mu-game');
-  const m=room.music;
+  const m=room.music,teamList=room.musicTeams||room.pairs.map(name=>({name}));
+  if(m.phase==='teamSetup')return setupMusicTeams(root,room,host,dispatch,redraw);
   if(m.phase==='videos')return videoRound(root,room,host,dispatch);
   const isBoard=m.selected===null || m.phase==='board';
   const key=String(room.code || room.id || '')+'/'+m.selected+'/'+m.phase;
@@ -181,10 +211,10 @@ export function musicBoard(room,host,dispatch,redraw) {
   if(isBoard){
     showScores(root,room);
     const top=el('div','mu-heading');
-    top.append(el('b','', 'Выбирает пара «'+room.pairs[m.turn]+'»'),el('span','', 'Осталось песен: '+(songs.length-m.played.length)));
+    top.append(el('b','', 'Выбирает команда «'+teamList[m.turn].name+'»'),el('span','', 'Осталось песен: '+(songs.length-songs.filter(song=>m.played.some(entry=>entry.song===song.id)).length)));
     root.append(top);
     if(!host) {
-      root.append(el('p','mu-note','Посмотрите на игровое поле на телевизоре. Пара называет категорию и стоимость вслух.'));
+      root.append(el('p','mu-note','Посмотрите на игровое поле на телевизоре. Команда называет категорию и стоимость вслух.'));
       return root;
     }
     const board=el('div','mu-board');
@@ -192,8 +222,8 @@ export function musicBoard(room,host,dispatch,redraw) {
       const row=el('div','mu-category');
       row.append(el('span','mu-catname',name));
       songs.map((song,i)=>({song,i})).filter(x=>x.song.category===c).sort((a,b)=>settings[a.i].points-settings[b.i].points).forEach(({song,i})=>{
-        const played=m.played.some(entry=>entry.song===i);
-        const b=btn(String(settings[i].points),()=>dispatch('selectSong',{song:i}),'mu-tile');
+        const played=m.played.some(entry=>entry.song===song.id);
+        const b=btn(String(settings[i].points),()=>dispatch('selectSong',{song:song.id}),'mu-tile');
         b.setAttribute('aria-label',name+', '+settings[i].points+' баллов, задание '+(row.children.length));
         b.disabled=played||!host;
         if(played) {b.classList.add('used');b.textContent='✓';}
@@ -207,17 +237,19 @@ export function musicBoard(room,host,dispatch,redraw) {
       if(m.played.length)actions.append(btn('Отменить последний ход',()=>dispatch('undoSong',{})));
       actions.append(btn('Видео-раунд',()=>dispatch('startVideos',{}),'primary'));
       actions.append(btn('Завершить конкурс',()=>{
-        const turns=[0,0,0];m.played.forEach(entry=>turns[entry.pair]++);
-        const message=new Set(turns).size>1?'Пары сыграли разное количество ходов. Завершить конкурс?':'Завершить музыкальный конкурс?';
+        const turns=teamList.map(()=>0);m.played.forEach(entry=>turns[entry.pair]++);
+        const message=new Set(turns).size>1?'Команды сыграли разное количество ходов. Завершить конкурс?':'Завершить музыкальный конкурс?';
         if(confirm(message))return dispatch('finish',{});
       }));
       root.append(actions);
     }else root.append(el('p','mu-note','Назовите категорию и стоимость вслух. Карточку откроет ведущая.'));
     return root;
   }
-  const track=songs[m.selected],cfg=settings[m.selected];
+  const trackIndex=songs.findIndex(song=>song.id===m.selected);
+  if(trackIndex<0){clearActive();root.append(el('h2','','Карточка заменена в новой подборке'));if(host)root.append(btn('Вернуться к песням',()=>dispatch('skip',{}),'primary'));return root}
+  const track=songs[trackIndex],cfg=settings[trackIndex];
   const stage=el('div','mu-stage');
-  stage.append(el('p','mu-kicker',categories[track.category]+(host?' · '+cfg.points+' баллов':'')),el('p','mu-pair',room.pairs[m.turn]));
+  stage.append(el('p','mu-kicker',categories[track.category]+(host?' · '+cfg.points+' баллов':'')),el('p','mu-pair',teamList[m.turn].name));
   stage.append(el('h2','',m.phase==='check'?track.title:m.phase==='sing'?'А теперь вы!':'Слушаем фрагмент'));
   if(m.phase==='check'||host)stage.append(el('p','mu-lead',m.phase==='check'?track.artist:instructions[pointValues.indexOf(cfg.points)]));
   root.append(stage);
@@ -228,7 +260,7 @@ export function musicBoard(room,host,dispatch,redraw) {
   const actions=el('div','mu-actions');stage.append(actions);
   if(m.phase==='intro'||m.phase==='check') {
     if(!active) {
-      active={key,song:m.selected,phase:m.phase,dispatch,audio:new Audio(),message:'Открываем запись…',finished:false};
+      active={key,song:trackIndex,phase:m.phase,dispatch,audio:new Audio(),message:'Открываем запись…',finished:false};
       prepareClip(active,room);
     }
     active.dispatch=dispatch;

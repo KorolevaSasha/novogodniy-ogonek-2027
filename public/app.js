@@ -1,6 +1,7 @@
 import {catalog,fresh,view,defaultNames,normalizeAssociation,matchingAssociations} from './engine.js';
 import {read,save,params,code,host,demo,create,joinURL,connect} from './network.js';
 import {musicBoard,musicSettings,stopMusic,exportMusic,importMusic,songs} from './music.js';
+import {songById} from './song-bank.js';
 const $=q=>document.querySelector(q),app=$('#app');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const btn=(a,t,attrs='',cls='secondary')=>'<button type="button" class="'+cls+'" data-act="'+a+'" '+attrs+'>'+esc(t)+'</button>';
@@ -19,7 +20,7 @@ function qr(){const url=joinURL(),q=qrcode(0,'M');q.addData(url);q.make();return
 function lobby(){return head(demo?'Репетиция':'Подключение','Собираемся за столом')+'<div class="lobby">'+(demo?'<div class="panel"><h2>Пробный эфир</h2><p>Пять виртуальных участников играют вместе с Сашей. Ответы можно менять на пульте репетиции.</p></div>':qr())+'<div class="panel"><p class="count">В комнате '+s.online.filter(Boolean).length+' / 6</p>'+s.names.map((n,i)=>'<div class="profile"><b>'+esc(n)+'</b><span>'+ (s.online[i]?'На связи':s.occupied[i]?'Переподключение':'Ожидаем')+'</span></div>').join('')+'</div></div><div class="toolbar">'+primary('menu','Начать эфир')+btn('goSettings','Настройки')+'</div>'}
 function menu(){return head('Программа вечера','Выберите конкурс')+'<div class="cards">'+catalog.map((n,i)=>'<button data-act="start" data-game="'+i+'" class="game-card"><img src="assets/menu-'+i+'.webp" alt=""><span>'+esc(n)+'</span>'+(i===3?'<small>Что было раньше? · Угадай, какой ты диван</small>':'')+'<small>'+({new:'Не начат',active:'В процессе',done:'Завершён'}[s.status[i]])+'</small></button>').join('')+'</div><div class="toolbar">'+btn('goSettings','Настройки')+(s.status.every(v=>v==='done')?primary('final','Завершить вечер'):'')+'</div>'}
 function scores(){const vals=s.game===1?s.tables.family.map(r=>r.reduce((a,b)=>a+b,0)):s.game===2?s.tables.music:s.tables.history;
-return '<div class="grid results">'+vals.map((v,i)=>'<article class="panel score"><p>'+esc(s.game===3?teams[i]:s.pairs[i])+'</p><strong>'+v+(s.game===1?' / 41':'')+'</strong><p>'+ (1+vals.filter(x=>x>v).length)+' место</p>'+(s.game===1?'<small>'+s.tables.family[i].map((x,j)=>esc(rounds[j])+' · '+x).join('<br>')+'</small>':'')+'</article>').join('')+'</div>'}
+return '<div class="grid results">'+vals.map((v,i)=>'<article class="panel score"><p>'+esc(s.game===3?teams[i]:s.game===2?s.musicTeams[i].name:s.pairs[i])+'</p><strong>'+v+(s.game===1?' / 41':'')+'</strong><p>'+ (1+vals.filter(x=>x>v).length)+' место</p>'+(s.game===1?'<small>'+s.tables.family[i].map((x,j)=>esc(rounds[j])+' · '+x).join('<br>')+'</small>':'')+'</article>').join('')+'</div>'}
 function done(){let title='Конкурс завершён';if(s.game===1)title='Самая синхронная пара вечера';if(s.game===3){const [a,b]=s.tables.history;title=a===b?'Победила дружба!':'Сегодня побеждают '+(a>b?'девушки!':'мужчины!')}
 return head(catalog[s.game],title)+(s.game?scores():'<p>Все голоса раскрыты. Спасибо за признания!</p>')+(host?primary('menu','Вернуться в меню'):'')}
 function options(){const q=s.question,chosen=selectedVotes(s.mine);return (s.game===0?'<p>Выберите до трёх участников · '+chosen.length+'/3</p>':'')+ '<div class="options">'+q.options.map((o,i)=>btn('answer',o,'data-value="'+i+'" aria-pressed="'+(chosen.includes(i))+'"',chosen.includes(i)?'primary':'secondary')).join('')+'</div>'}
@@ -62,7 +63,7 @@ async function run(a,p={}){await dispatch(a,{...p,token:s?.token})}
 function aux(){
  if(panel==='ledger'){
   const rows=s.ledger.flatMap(row=>row.points.map((value,i)=>({...row,value,team:row.team??i})));
-  app.innerHTML=head('Пульт ведущей','Корректировка баллов')+(rows.length?'<label>Сыгранное задание<select id="ledgerRow">'+rows.map((r,i)=>'<option value="'+i+'">'+esc(catalog[r.game]+' · '+(r.game===2?songs[r.index].title:'Вопрос '+(r.index+1))+' · '+(r.game===3?teams[r.team]:s.pairs[r.team])+' · '+r.value)+'</option>').join('')+'</select></label><label>Новый балл<input type="number" min="0" id="ledgerValue" required></label>'+primary('saveLedger','Сохранить'):'<p>Пока нет сыгранных заданий.</p>')+btn('goSettings','Настройки');
+  app.innerHTML=head('Пульт ведущей','Корректировка баллов')+(rows.length?'<label>Сыгранное задание<select id="ledgerRow">'+rows.map((r,i)=>'<option value="'+i+'">'+esc(catalog[r.game]+' · '+(r.game===2?(songById(r.index)?.title||'Песня'):'Вопрос '+(r.index+1))+' · '+(r.game===3?teams[r.team]:r.game===2?s.musicTeams[r.team].name:s.pairs[r.team])+' · '+r.value)+'</option>').join('')+'</select></label><label>Новый балл<input type="number" min="0" id="ledgerValue" required></label>'+primary('saveLedger','Сохранить'):'<p>Пока нет сыгранных заданий.</p>')+btn('goSettings','Настройки');
   if(rows.length){const picker=$('#ledgerRow');picker.onchange=()=>{$('#ledgerValue').value=rows[picker.value].value};picker.onchange();picker.rowsData=rows}
   return
  }
