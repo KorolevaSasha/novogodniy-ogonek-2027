@@ -26,3 +26,20 @@ body{background:radial-gradient(ellipse at 2% 5%,#315c89 0,transparent 47%),radi
 .association-matches{border-top:1px solid #e5c78955;padding-top:.45em;color:var(--cream)}
 #assocStatus{min-height:1.5em;color:var(--cream);font-weight:600}
 @media(max-width:780px){.festive-snow span{font-size:calc(var(--size)*.72);opacity:.3}.telepathy-rules ol{gap:.65em}.phone body{background-attachment:scroll}}
+
+/* Animate only a scene change, never incoming votes or connection heartbeats. */
+.question,.cards,.lobby>.lobby{animation:none}
+#app.scene-transition{animation:scene-in .42s cubic-bezier(.2,.7,.2,1) both}
+@keyframes scene-in{from{opacity:.55;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+.festive-snow span{top:-12vh;animation:snow-drift var(--fall,23s) linear infinite;animation-delay:var(--delay,0s);will-change:transform,opacity}
+@keyframes snow-drift{0%{transform:translate3d(-50%,-12vh,0) rotate(-8deg);opacity:0}12%{opacity:.52}50%{transform:translate3d(var(--drift,25px),60vh,0) rotate(12deg)}90%{opacity:.43}100%{transform:translate3d(calc(var(--drift,25px)*-1),117vh,0) rotate(28deg);opacity:0}}
+.topbar{position:relative}
+.topbar:after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:12px;pointer-events:none;background-image:radial-gradient(circle,#fff6d5 0 2px,#ffdd8f70 3px 6px,transparent 8px);background-size:94px 12px;background-position:0 100%;background-repeat:repeat-x;animation:garland-twinkle 3s ease-in-out infinite alternate}
+@keyframes garland-twinkle{0%{opacity:.18}65%{opacity:.86}100%{opacity:.38}}
+.contest-rules{max-width:1060px;padding:clamp(20px,3.8vw,48px)}
+.contest-rules h1{font-size:clamp(2rem,4.6vw,4.8rem);color:var(--cream)}
+.contest-rules ol{margin:1rem 0 1.25rem;padding-left:1.55em;display:grid;gap:.65em;font-size:clamp(1rem,1.45vw,1.45rem);line-height:1.45}
+.contest-rules li::marker{font-weight:700;color:var(--gold)}
+.contest-rules button+button{margin-left:8px}
+@media(max-width:780px){body.phone{background-attachment:scroll}.festive-snow span:nth-child(3n){display:none}.contest-rules ol{font-size:1rem;gap:.65em}}
+@media(prefers-reduced-motion:reduce){#app.scene-transition,.festive-snow span,.topbar:after{animation:none!important}.festive-snow span{top:var(--y);transform:translate(-50%,-50%);opacity:.32}}

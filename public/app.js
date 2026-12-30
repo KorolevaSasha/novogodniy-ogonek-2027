@@ -8,7 +8,7 @@ const btn=(a,t,attrs='',cls='secondary')=>'<button type="button" class="'+cls+'"
 const primary=(a,t,attrs='')=>btn(a,t,attrs,'primary');
 const head=(k,h)=>'<p class="eyebrow">'+esc(k)+'</p><h1>'+esc(h)+'</h1>';
 const teams=['Девушки','Мужчины'],rounds=['Я тебя знаю','На одной волне','Семейная телепатия'];
-let s,dispatch,panel='',signature='',busy=false,settingsTab='',draft=[],draftKey='',assocPending=false,noticeTimer,clockId;
+let s,dispatch,panel='',signature='',lastScene='',busy=false,settingsTab='',draft=[],draftKey='',assocPending=false,noticeTimer,clockId;
 function notice(t){$('#notice').textContent=t;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('#notice').textContent='',5800)}
 const status=t=>{$('#status').textContent=!host&&s?.me!=null?s.names[s.me]+' · '+t:t};
 const home=!code&&!demo;
@@ -31,9 +31,62 @@ if(s.game===3)return '<p>'+esc(q.fact||'')+'</p><div class="ballots">'+s.captain
 const norm=normalizeAssociation;
 return '<div class="grid results">'+s.pairs.map((n,i)=>'<div class="panel"><h3>'+esc(n)+' · +'+s.points[i]+'</h3>'+[2*i,2*i+1].map(id=>'<p><b>'+esc(s.names[id])+'</b><br>'+ (Array.isArray(ans[id])?ans[id].filter(Boolean).map(w=>'<span class="'+((ans[id^1]||[]).some(v=>norm(v)===norm(w))?'matched':'')+'">'+esc(w)+'</span>').join(' · '):esc(q.options[ans[id]]||'Пропуск'))+'</p>').join('')+(q.round===2?'<p class="association-matches">Совпадения: '+esc(matchingAssociations(ans[2*i],ans[2*i+1]).join(', ')||'нет')+'</p>':'')+'</div>').join('')+'</div>'}
 function controls(){const normal=s.game!==2,ask=s.phase==='ask';return '<div class="toolbar">'+(normal?(ask?primary('reveal','Показать результаты'):primary('next',s.game===0&&s.phase==='result'?'Кто за кого?':'Далее')):'')+btn('pause','Пауза')+btn('menu','В меню')+'<details><summary>Управление</summary><div>'+ (normal?btn('back','Назад',s.index===0?'disabled':'')+btn('skip','Пропустить')+btn('resetQuestion','Сбросить вопрос'):'')+(s.deadline?btn('extend','Добавить 15 секунд'):'')+(normal&&s.game!==0&&s.phase==='result'?btn('adjust','Исправить баллы'):'')+(demo&&normal&&ask?btn('bots','Ответы игроков'):'')+btn('finish','Завершить конкурс')+'</div></details></div>'}
+const rulesContent={
+  0:{title:'Кто из нас?',sub:'15 вопросов · Все участвуют',items:[
+    'На телевизоре появится вопрос. Каждый выбирает на своём телефоне от одного до трёх участников. Можно голосовать и за себя.',
+    'Ответы можно менять до раскрытия. Ведущая ждёт, пока все проголосуют.',
+    'Сначала увидим распределение голосов, затем — кто кого выбрал. Если все шестеро выбрали одного человека, загорается «Единогласно!».',
+    'Баллы в этом конкурсе не начисляются. Играем для смеха и хорошего настроения.'
+  ]},
+  1:{title:'Счастливы вместе',sub:'Три раунда · Три семейные пары',items:[
+    'Раунд «Я тебя знаю»: один супруг выбирает за себя, второй угадывает его выбор. Затем меняемся ролями.',
+    'Раунд «На одной волне»: каждый выбирает на телефоне свой вариант. За совпавший ответ пара получает 1 балл.',
+    'Раунд «Семейная телепатия»: каждый пишет три ассоциации. За каждое совпадение пара получает 1 балл.',
+    'Все отвечают независимо, без таймера. Максимум за три раунда — 41 балл на пару.'
+  ]},
+  2:{title:'Допой, если сможешь',sub:'Музыкальное поле и видео-раунд',items:[
+    'Сначала распределяем шесть участников на две или три команды и придумываем названия.',
+    'Команды ходят по очереди: называют категорию и стоимость от 100 до 700 баллов из 49 песен.',
+    'Ведущая включает фрагмент, останавливает песню и даёт 10 секунд, чтобы продолжить её вслух. После проверки начисляет стоимость карточки за правильный ответ.',
+    'Во второй части каждой команде достаётся одно видео. Ведущая оценивает выступление от 0 до 1000 баллов.'
+  ]},
+  3:{title:'Девушки против мужчин',sub:'Две команды · Два конкурса',items:[
+    'В первом конкурсе «Что было раньше?» сравним два события, предмета или даты и выберем более ранний вариант.',
+    'Во втором конкурсе «Угадай, какой ты диван» увидим фотографии шести диванов и угадаем название модели.',
+    'Команды обсуждают ответ вместе, а один капитан от каждой команды выбирает вариант со своего телефона. Время не ограничено.',
+    'За правильный ответ — 1 балл. Всего 10 вопросов и 6 диванов, максимум 16 баллов на команду.'
+  ]},
+  wave:{title:'На одной волне',sub:'Раунд 2 · 11 вопросов',items:[
+    'Каждый супруг отвечает за себя и выбирает один из двух вариантов на своём телефоне.',
+    'Не подсказывайте друг другу. Ведущая открывает ответы, когда все готовы.',
+    'За совпадение супругов — 1 балл. Максимум за раунд — 11 баллов на пару.'
+  ]},
+  telepathy:{title:'Семейная телепатия',sub:'Раунд 3 · 6 слов',items:[
+    'На экране появится слово. Каждый супруг независимо запишет три первые ассоциации и нажмёт «Отправить».',
+    'Дождитесь сообщения «Ответ принят ✓». Время не ограничено.',
+    'За каждое одинаковое слово пара получает 1 балл. Порядок слов и регистр букв не имеют значения.',
+    'За вопрос можно получить до 3 баллов, за весь раунд — до 18.'
+  ]},
+  sofa:{title:'Угадай, какой ты диван',sub:'Второй конкурс · 6 фотографий',items:[
+    'На телевизоре появится фотография дивана. Обсудите, как называется его модель.',
+    'Капитан каждой команды выбирает один из шести вариантов на телефоне.',
+    'За правильный ответ — 1 балл. Время не ограничено. Баллы прибавляются к результатам «Что было раньше?».'
+  ]},
+  video:{title:'Видео-раунд',sub:'Музыкальный бонус',items:[
+    'Каждая команда по очереди получает одну видеозапись. Ведущая открывает её на телевизоре.',
+    'Участники поют вместе с видео. Ведущая оценивает выступление.',
+    'За полностью правильное исполнение можно заработать 1000 баллов. За частично правильное — любую оценку от 0 до 1000.',
+    'Эти баллы складываются с результатами музыкального поля.'
+  ]}
+};
+function rulesScreen(key,action,label){
+ const rules=rulesContent[key];
+ return '<section class="panel contest-rules">'+head(rules.sub,rules.title)+'<ol>'+rules.items.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ol>'+(host?primary(action,label,action==='start'?'data-game="'+s.game+'"':'')+btn('menu','В меню'):'<p class="muted">Ожидаем, когда ведущая начнёт.</p>')+'</section>';
+}
 function question(){if(s.paused)return head(catalog[s.game],'Пауза')+(host?primary('resume','Продолжить'):'<p>Эфир скоро продолжится.</p>');
+if(s.game===2&&s.music.phase==='videoRules')return rulesScreen('video','beginVideos','Начать видео-раунд');
 if(s.game===2)return '<div id="music"></div>'+(host?controls():'');
-if(s.game===1&&s.phase==='intro')return '<section class="panel telepathy-rules">'+head('Раунд 3','Семейная телепатия')+'<ol><li>На экране появится слово.</li><li>Каждый супруг независимо запишет три первые ассоциации и нажмёт «Отправить».</li><li>За каждое одинаковое слово пара получает 1 балл, максимум 3 за вопрос. Порядок слов и регистр букв не имеют значения.</li><li>Время не ограничено. Ведущая раскрывает ответы, когда все готовы.</li></ol>'+(host?primary('next','Начать раунд')+btn('menu','В меню'):'<p>Ожидаем начало раунда.</p>')+'</section>';
+if(s.phase==='intro')return rulesScreen(s.game===3?'sofa':s.index===12?'wave':'telepathy','next','Начать раунд');
 if(s.phase==='round')return head(s.game===3?'Что было раньше?':rounds[s.question.round],s.game===3?'Следующий конкурс — Угадай, какой ты диван':'Итоги раунда')+scores()+(host?controls():'');
 const q=s.question,ask=s.phase==='ask',eligible=s.game!==3||s.captains.includes(s.me),assoc=s.game===1&&q.round===2;
 let html=head((s.game===1?rounds[q.round]:s.game===3?(s.index<10?'Что было раньше?':'Угадай, какой ты диван'):catalog[s.game])+' · '+(s.game===1&&assoc?s.index-22:s.game===3&&s.index>=10?s.index-9:s.index+1)+' / '+(s.game===1&&assoc?6:s.game===3&&s.index>=10?6:[15,29,songs.length,10][s.game]),host?q.text:q.roleText||q.text);
@@ -46,14 +99,18 @@ else{if(s.game===3)html+='<p>Вы капитан команды «'+teams[s.me%2
 }else html+=results();
 return '<section class="question">'+html+'</section>'+(host?controls():'')}
 function player(){if(s.me===null)return head('Комната '+code,'Выберите своё имя')+'<div class="options">'+s.names.map((n,i)=>btn('join',n,'data-player="'+i+'" '+(s.occupied[i]?'disabled':''))).join('')+'</div>';
-if(s.screen==='game')return question();if(s.screen==='done')return done();return head(s.names[s.me],s.screen==='lobby'?'Вы в комнате':'Ждём следующий конкурс')+'<p>Когда ведущая начнёт конкурс, вопрос появится здесь.</p>'}
+if(s.screen==='rules')return rulesScreen(s.game,'start','Начать конкурс');if(s.screen==='game')return question();if(s.screen==='done')return done();return head(s.names[s.me],s.screen==='lobby'?'Вы в комнате':'Ждём следующий конкурс')+'<p>Когда ведущая начнёт конкурс, вопрос появится здесь.</p>'}
 function finale(){return '<section class="finale">'+head('Новогодний огонёк','С Новым 2027 годом!')+'<p>Пусть в новом году будет ещё больше поводов собираться вместе!</p>'+Array.from({length:36},(_,i)=>'<i style="--i:'+i+'"></i>').join('')+(host?btn('menu','В меню'):'')+'</section>'}
 function render(){
- stopIfLeaving();clearInterval(clockId);document.body.classList.toggle('phone',!home&&!host);app.className=panel?'settings':home?'home':s?.screen||'';
+ stopIfLeaving();clearInterval(clockId);document.body.classList.toggle('phone',!home&&!host);
+ const scene=JSON.stringify([panel,home,s?.screen,s?.game,s?.index,s?.phase,s?.music?.phase,s?.paused]);
+ const changed=scene!==lastScene;lastScene=scene;
+ app.className=(panel?'settings':home?'home':s?.screen||'')+(changed?'':' scene-transition');
+ if(changed){void app.offsetWidth;app.classList.add('scene-transition')}
  if(panel==='settings'){drawSettings();return}
  if(panel==='manual'){app.innerHTML=head('Подключение','Код комнаты')+'<form id="manual"><label>Шесть цифр с телевизора<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autofocus></label><button class="primary">Подключиться</button></form>'+btn('close','Назад');return}
  if(panel==='adjust'||panel==='bots'||panel==='ledger'){aux();return}
- app.innerHTML=home?welcome():!s?head('Подключение','Ищем комнату…')+'<p>Проверьте, что у ведущей открыта эта комната.</p>'+btn('reconnect','Повторить подключение'):s.screen==='final'?finale():!host?player():s.screen==='lobby'?lobby():s.screen==='menu'?menu():s.screen==='done'?done():question();
+ app.innerHTML=home?welcome():!s?head('Подключение','Ищем комнату…')+'<p>Проверьте, что у ведущей открыта эта комната.</p>'+btn('reconnect','Повторить подключение'):s.screen==='final'?finale():!host?player():s.screen==='lobby'?lobby():s.screen==='menu'?menu():s.screen==='done'?done():s.screen==='rules'?rulesScreen(s.game,'start','Начать конкурс'):question();
  if($('#music'))$('#music').append(musicBoard(s,host,run,render));
  const timer=$('[data-deadline]');if(timer){const draw=()=>{const left=Math.max(0,Math.ceil((s.deadline-Date.now())/1000));timer.textContent=left?left+' сек.':'Время вышло';app.querySelectorAll('[data-act=answer],#assoc input,[data-act=submitAssoc]').forEach(x=>x.disabled=!left)};draw();clockId=setInterval(draw,200)}
 }
@@ -100,6 +157,7 @@ app.addEventListener('change',async e=>{if(e.target.id==='importfile')try{const 
 app.addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]');if(!b||busy)return;busy=true;const a=b.dataset.act,p=b.dataset;
  try{
+ if(a==='start'&&s.screen==='menu'&&s.status[+p.game]==='new'){await run('openRules',{game:+p.game});return}
  if(a==='submitAssoc'){await submitAssociation();return}
  if(a==='reveal'&&s.game===1&&s.question.round===2&&s.phase==='ask'&&!s.answered.every(Boolean)&&!confirm('Не все участники отправили ответы. Раскрыть результаты с пропусками?'))return;
  if(a==='reconnect'){location.reload();return}

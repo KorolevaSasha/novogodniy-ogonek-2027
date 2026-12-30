@@ -118,3 +118,18 @@ test('Две команды, новые карточки и ручная оце�
  host('videoAward',{points:850});host('videoAward',{points:1000});assert.throws(()=>host('videoAward',{points:1}));
  assert.deepEqual(view(r,'host').tables.music,[950,1100]);
 });
+
+test('Правила показываются перед новым конкурсом и дополнительными раундами',()=>{
+ const r=fresh(),host=(a,p)=>act(r,'host',a,p);
+ host('menu');host('openRules',{game:0});assert.equal(view(r,0).screen,'rules');
+ assert.equal(r.games[0].status,'new');host('start',{game:0});assert.equal(view(r,0).phase,'ask');
+ host('menu');host('openRules',{game:1});host('start',{game:1});
+ while(r.games[1].index<12)host('skip');
+ assert.equal(view(r,0).phase,'intro');host('next');assert.equal(view(r,0).phase,'ask');
+ host('menu');host('openRules',{game:3});host('start',{game:3});
+ while(r.games[3].index<10)host('skip');
+ assert.equal(view(r,0).phase,'intro');host('next');assert.equal(view(r,0).phase,'ask');
+ host('menu');host('openRules',{game:2});host('start',{game:2});
+ host('setMusicTeams',{teams:[{name:'А',players:[0,2,4]},{name:'Б',players:[1,3,5]}]});
+ host('openVideoRules');assert.equal(r.music.phase,'videoRules');host('beginVideos');assert.equal(r.music.phase,'videos');
+});

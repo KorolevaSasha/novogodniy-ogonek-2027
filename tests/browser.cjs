@@ -54,7 +54,7 @@ fs.mkdirSync(output,{recursive:true});
   async function until(fn){const start=Date.now();while(!await fn()){if(Date.now()-start>16000)throw Error('Истекло ожидание состояния комнаты');await new Promise(r=>setTimeout(r,120))}}
   await until(async()=>(await state()).online.every(Boolean));await capture(host,'02-lobby');
   await click(host,'menu');await host.locator('[data-act="start"][data-game="0"]').waitFor();await capture(host,'03-menu');
-  async function start(game){await host.locator('[data-act="start"][data-game="'+game+'"]').click()}
+  async function start(game){await host.locator('[data-act="start"][data-game="'+game+'"]').click();await host.locator('.contest-rules').waitFor();await host.getByRole('button',{name:'Начать конкурс',exact:true}).click()}
   await start(0);
   await Promise.all(players.map((p,i)=>p.locator('[data-act="answer"][data-value="'+(i%2)+'"]').click()));
   await until(async()=>(await state()).answered.every(Boolean));

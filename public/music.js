@@ -235,7 +235,7 @@ export function musicBoard(room,host,dispatch,redraw) {
     if(host){
       const actions=el('div','mu-actions');
       if(m.played.length)actions.append(btn('Отменить последний ход',()=>dispatch('undoSong',{})));
-      actions.append(btn('Видео-раунд',()=>dispatch('startVideos',{}),'primary'));
+      actions.append(btn('Видео-раунд',()=>dispatch('openVideoRules',{}),'primary'));
       actions.append(btn('Завершить конкурс',()=>{
         const turns=teamList.map(()=>0);m.played.forEach(entry=>turns[entry.pair]++);
         const message=new Set(turns).size>1?'Команды сыграли разное количество ходов. Завершить конкурс?':'Завершить музыкальный конкурс?';

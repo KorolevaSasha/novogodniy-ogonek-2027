@@ -34,7 +34,7 @@ export function matchingAssociations(a,b){
 const matches=(a,b)=>matchingAssociations(a,b).length;
 function enter(r,i){
  const g=r.games[r.game];g.index=i;r.token++;
- if(!g.log[i])g.log[i]={phase:r.game===1&&i===23?'intro':'ask',answers:ids.map(()=>null),submitted:ids.map(()=>false),points:[],deadline:0};
+ if(!g.log[i])g.log[i]={phase:(r.game===1&&i===23||g.rulesVersion===2&&(r.game===1&&i===12||r.game===3&&i===10))?'intro':'ask',answers:ids.map(()=>null),submitted:ids.map(()=>false),points:[],deadline:0};
  return g.log[i];
 }
 function submit(r,id,p){
@@ -84,6 +84,11 @@ export function act(r,role,a,p={}){
  if(a==='resetAll'){Object.assign(r,fresh(r,r.demo),{token:r.token+1});return r}
  if(a==='resetGame'){check(int(p.game,4));r.games[p.game]=empty();if(p.game===2)r.music=emptyMusic();if(r.game===p.game){r.screen='menu';r.paused=false}r.token++;return r}
  if(a==='menu'){if(r.screen==='game')pause(r,true);r.screen='menu';r.token++;return r}
+ if(a==='openRules'){
+  check(int(p.game,4)&&r.games[p.game].status==='new','Конкурс уже начат');
+  if(r.screen==='game')pause(r,true);
+  r.game=p.game;r.games[p.game].rulesVersion=2;r.screen='rules';r.paused=false;r.token++;return r;
+ }
  if(a==='start'){
   check(int(p.game,4));if(r.screen==='game'&&r.game!==p.game)pause(r,true);
   r.game=p.game;
@@ -115,7 +120,9 @@ export function act(r,role,a,p={}){
    check(new Set(p.teams.flatMap(t=>t.players)).size===6,'Каждый участник должен быть в одной команде');
    m.teams=p.teams.map(t=>({name:t.name.trim(),players:[...t.players]}));m.turn=0;m.phase='board';
   }
+  else if(a==='openVideoRules'){check(m.phase==='board');m.videos??=[];m.phase=m.videoRulesSeen||m.videos.length?'videos':'videoRules';m.deadline=0}
   else if(a==='startVideos'){check(m.phase==='board');m.videos??=[];m.phase='videos';m.deadline=0}
+  else if(a==='beginVideos'){check(m.phase==='videoRules');m.videoRulesSeen=true;m.phase='videos'}
   else if(a==='videoAward'){check(m.phase==='videos'&&Number.isInteger(p.points)&&p.points>=0&&p.points<=1000);m.videos??=[];check(m.videos.length<musicTeams(r).length);m.videos.push(p.points)}
   else if(a==='undoVideo'){check(m.phase==='videos'&&m.videos?.length);m.videos.pop()}
   else if(a==='backToSongs'){check(m.phase==='videos');m.phase='board'}
