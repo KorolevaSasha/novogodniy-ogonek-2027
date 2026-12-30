@@ -13,13 +13,13 @@ if(!published){
 }
 async function api(path,body,useCloud=cloud){
   const base=useCloud?cloudOrigin+'/api/':'./api/';
-  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),6000);
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
   try{
-    const r=await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:controller.signal});
+    const r=await fetch(base+path,{method:'POST',headers:{'Content-Type':useCloud?'text/plain;charset=UTF-8':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:controller.signal});
     const d=await r.json();
     if(!r.ok){const error=Error(d.error||'Нет связи');error.status=r.status;throw error}
     return d;
-  }finally{clearTimeout(timeout)}
+  }catch(error){if(!error.status)throw Error('Не удалось связаться с сервером игры. Проверьте интернет или воспользуйтесь резервным запуском по Wi-Fi.');throw error}finally{clearTimeout(timeout)}
 }
 if(published&&code&&!demo){
   cloud=params.has('cloud')||host&&read('cloud:'+code,false);
