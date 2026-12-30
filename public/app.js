@@ -29,7 +29,7 @@ function historical(){
   const index=s.index-10,base='assets/sofas/',image='<img src="'+base+index+'.webp" alt="Диван для угадывания">';
   if(s.question.correct===undefined)return '<figure class="sofa">'+image+'</figure>';
   const name=esc(s.question.options[s.question.correct]),answerImage=base+'answer-'+index+'.png';
-  return '<figure class="sofa sofa-reveal"><figcaption>Диван «'+name+'»</figcaption><div class="sofa-reveal-images">'+image+'<a href="'+answerImage+'" target="_blank" rel="noopener" aria-label="Увеличить карточку товара"><img src="'+answerImage+'" alt="Карточка товара на сайте: диван '+name+'"></a></div></figure>';
+  return '<figure class="sofa sofa-reveal"><figcaption>Диван «'+name+'»</figcaption><a href="'+answerImage+'" target="_blank" rel="noopener" aria-label="Увеличить карточку товара"><img src="'+answerImage+'" alt="Карточка товара на сайте: диван '+name+'"></a></figure>';
  }
  return '<div class="compare">'+s.question.options.map((o,i)=>'<figure class="'+(s.question.correct===i?'winner':'')+'"><img src="assets/history/'+(s.index+1)+'-'+i+'.webp" alt=""><figcaption><small>'+['А','Б'][i]+'</small> '+esc(o)+(s.question.dates?'<b>'+esc(s.question.dates[i])+'</b>':'')+'</figcaption></figure>').join('')+'</div>';
 }
