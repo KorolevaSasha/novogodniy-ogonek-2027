@@ -24,7 +24,15 @@ return '<div class="grid results">'+vals.map((v,i)=>'<article class="panel score
 function done(){let title='Конкурс завершён';if(s.game===1)title='Самая синхронная пара вечера';if(s.game===3){const [a,b]=s.tables.history;title=a===b?'Победила дружба!':'Сегодня побеждают '+(a>b?'девушки!':'мужчины!')}
 return head(catalog[s.game],title)+(s.game?scores():'<p>Все голоса раскрыты. Спасибо за признания!</p>')+(host?primary('menu','Вернуться в меню'):'')}
 function options(){const q=s.question,chosen=selectedVotes(s.mine);return (s.game===0?'<p>Выберите до трёх участников · '+chosen.length+'/3</p>':'')+ '<div class="options">'+q.options.map((o,i)=>btn('answer',o,'data-value="'+i+'" aria-pressed="'+(chosen.includes(i))+'"',chosen.includes(i)?'primary':'secondary')).join('')+'</div>'}
-function historical(){if(s.index>=10)return '<figure class="sofa"><img src="assets/sofas/'+(s.index-10)+'.webp" alt="Диван для угадывания">'+(s.question.correct!==undefined?'<figcaption>Диван «'+esc(s.question.options[s.question.correct])+'»</figcaption>':'')+'</figure>';return '<div class="compare">'+s.question.options.map((o,i)=>'<figure class="'+(s.question.correct===i?'winner':'')+'"><img src="assets/history/'+(s.index+1)+'-'+i+'.webp" alt=""><figcaption><small>'+['А','Б'][i]+'</small> '+esc(o)+(s.question.dates?'<b>'+esc(s.question.dates[i])+'</b>':'')+'</figcaption></figure>').join('')+'</div>'}
+function historical(){
+ if(s.index>=10){
+  const index=s.index-10,base='assets/sofas/',image='<img src="'+base+index+'.webp" alt="Диван для угадывания">';
+  if(s.question.correct===undefined)return '<figure class="sofa">'+image+'</figure>';
+  const name=esc(s.question.options[s.question.correct]),answerImage=base+'answer-'+index+'.png';
+  return '<figure class="sofa sofa-reveal"><figcaption>Диван «'+name+'»</figcaption><div class="sofa-reveal-images">'+image+'<a href="'+answerImage+'" target="_blank" rel="noopener" aria-label="Увеличить карточку товара"><img src="'+answerImage+'" alt="Карточка товара на сайте: диван '+name+'"></a></div></figure>';
+ }
+ return '<div class="compare">'+s.question.options.map((o,i)=>'<figure class="'+(s.question.correct===i?'winner':'')+'"><img src="assets/history/'+(s.index+1)+'-'+i+'.webp" alt=""><figcaption><small>'+['А','Б'][i]+'</small> '+esc(o)+(s.question.dates?'<b>'+esc(s.question.dates[i])+'</b>':'')+'</figcaption></figure>').join('')+'</div>';
+}
 function results(){const q=s.question,ans=s.answers||[];
 if(s.game===0){const max=Math.max(...s.points),win=s.points.indexOf(6);return (win>=0?'<h2 class="unanimous">ЕДИНОГЛАСНО! <small>Даже '+(win%2?'сам признался':'сама призналась')+'!</small></h2>':'')+'<div class="votes">'+s.names.map((n,i)=>'<div class="vote '+(max>0&&s.points[i]===max?'winner':'')+'"><span>'+esc(n)+'</span><i style="width:'+100*(s.points[i]||0)/6+'%"></i><b>'+(s.points[i]||0)+'</b></div>').join('')+'</div>'+(s.phase==='detail'?'<div class="ballots">'+ans.map((a,i)=>'<span>'+esc(s.names[i])+' → '+esc(selectedVotes(a).map(i=>s.names[i]).join(', ')||'Пропуск')+'</span>').join('')+'</div>':'')}
 if(s.game===3)return '<p>'+esc(q.fact||'')+'</p><div class="ballots">'+s.captains.map((id,i)=>'<span>'+teams[i]+' · '+esc(q.options[ans[id]]||'Пропуск')+' · +'+s.points[i]+'</span>').join('')+'</div>';
